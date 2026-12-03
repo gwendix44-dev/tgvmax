@@ -82,7 +82,7 @@ export function search(net, o) {
   const starts = [];
   for (const st of opt.origins) {
     const arr = net.from[st];
-    for (let i = lowerBound(arr, base + opt.depFrom); i < arr.length && arr[i].s <= base + opt.depTo; i++) if (okLeg(arr[i])) starts.push(arr[i]);
+    for (let i = lowerBound(arr, base + opt.depFrom); i < arr.length && arr[i].s <= base + opt.depTo; i++) if (okLeg(arr[i]) && (!opt.firstPT || arr[i].ptO === opt.firstPT)) starts.push(arr[i]);
   }
   starts.sort((a, b) => b.s - a.s);
   const arrOk = (e) => (opt.arrFrom == null || e - base >= opt.arrFrom) && (opt.arrTo == null || e - base <= opt.arrTo);
@@ -169,7 +169,7 @@ export function destinations(net, o) {
   const cfg = cfgOf(o.cfg);
   const origins = resolveStations(net, o.from, { alts: cfg.useAlts, maxTer: cfg.maxTer, off: cfg.altOff, role: 'origin' });
   const oAcc = accessMap(origins), ids = origins.map((x) => x.id);
-  const js = search(net, { origins: ids, di: o.di, depFrom: o.depFrom ?? cfg.earliest, depTo: o.depTo ?? cfg.latest, maxChanges: o.maxChanges ?? cfg.maxChanges,
+  const js = search(net, { firstPT: o.pt, origins: ids, di: o.di, depFrom: o.depFrom ?? cfg.earliest, depTo: o.depTo ?? cfg.latest, maxChanges: o.maxChanges ?? cfg.maxChanges,
     minConn: cfg.minConn, maxWait: cfg.maxWait, earliest: cfg.earliest, allowNight: o.allowNight ?? cfg.allowNight, sameDay: !!o.sameDay, arrFrom: o.arrFrom, arrTo: o.arrTo });
   const by = new Map();
   for (const j of js) {
@@ -204,7 +204,7 @@ export function journeys(net, o) {
   const oAcc = accessMap(origins), dAcc = accessMap(dests);
   const near = o.nearby ?? cfg.nearby;
   const w = { depFrom: o.depFrom ?? cfg.earliest, depTo: o.depTo ?? cfg.latest, arrFrom: o.arrFrom, arrTo: o.arrTo };
-  const js = search(net, { origins: origins.map((x) => x.id), dests: new Set(dests.map((x) => x.id)), di: o.di,
+  const js = search(net, { firstPT: o.pt, origins: origins.map((x) => x.id), dests: new Set(dests.map((x) => x.id)), di: o.di,
     depFrom: Math.max(cfg.earliest, w.depFrom - near), depTo: Math.min(DAY - 1, w.depTo + near), arrFrom: w.arrFrom == null ? null : w.arrFrom - near, arrTo: w.arrTo == null ? null : w.arrTo + near,
     maxChanges: o.maxChanges ?? cfg.maxChanges, minConn: cfg.minConn, maxWait: cfg.maxWait, earliest: cfg.earliest, allowNight: o.allowNight ?? cfg.allowNight });
   const base = o.di * DAY;
@@ -243,7 +243,7 @@ function roundTripsFrom(net, o, fromName) {
   const homeIds = home.map((x) => x.id), homeSet = new Set(homeIds), minStay = o.minStay ?? cfg.minStay;
   const back = o.di + nights, base = o.di * DAY;
   const common = { minConn: cfg.minConn, maxWait: cfg.maxWait, earliest: cfg.earliest, allowNight: o.allowNight ?? cfg.allowNight, maxChanges: o.maxChanges ?? 1 };
-  const outs = search(net, { ...common, origins: homeIds, di: o.di, depFrom: o.depFrom ?? cfg.earliest, depTo: o.depTo ?? cfg.latest, sameDay: nights === 0, maxDur: 30 * 60 });
+  const outs = search(net, { ...common, firstPT: o.pt, origins: homeIds, di: o.di, depFrom: o.depFrom ?? cfg.earliest, depTo: o.depTo ?? cfg.latest, sameDay: nights === 0, maxDur: 30 * 60 });
   const byX = new Map();
   const onlyCl = o.to ? net.cl[net.id(o.to)] : null;
   for (const j of outs) {

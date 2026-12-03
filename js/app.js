@@ -1,6 +1,6 @@
 // Application TGV MAX : vues, état local (aucun compte), appels au worker de calcul.
 import { h, icon, toast, openSheet, pickStation, dateStrip, journeyCard } from './ui.js';
-import { pretty, fmtTime, fmtDur, COORDS, OUTLINE, km, TER } from './stations.js';
+import { pretty, fmtTime, fmtDur, COORDS, OUTLINE, km, TER, PARIS_LABEL } from './stations.js';
 import { DEFAULTS } from './engine.js';
 import { enablePush, pushState, syncToRepo, repoGuess } from './sync.js';
 import { randomSecret } from './crypto.js';
@@ -71,6 +71,10 @@ const PLANNER = 'https://www.maxjeune-tgvinoui.sncf/sncf-connect/max-planner';
 const sourceNote = () => h('div', { class: 'tiny muted', style: 'margin:10px 2px' }, 'Données officielles MAX JEUNE de la SNCF, publiées une fois par jour en début de matinée. Des places sont ajoutées ou prises ensuite dans la journée et les OUIGO n’y figurent pas : la liste peut différer de SNCF Connect, qui est en temps réel. Avant de réserver, vérifie dans le ', h('a', { href: PLANNER, target: '_blank', rel: 'noopener' }, 'Max Planner'), '.');
 
 // ---------- Aides communes ----------
+const isParis = (n) => n === 'PARIS (intramuros)' || n === 'PARIS MONTPARNASSE VAUGIRARD';
+const PT = [['', 'Paris · toutes les gares'], ...Object.entries(PARIS_LABEL).map(([k, v]) => [k, `Paris ${v} uniquement`])];
+const ptSel = (st, go) => (isParis(st.from ?? st.f) && h('div', { class: 'row', style: 'margin-top:6px' }, field('Gare de Paris', sel(PT, st.pt || '', (v) => { st.pt = v; go(); }))));
+const ptCfg = (st) => (st.pt ? { ...S.settings, useAlts: false } : S.settings);
 const pickFrom = (cur, cb) => pickStation(R.meta.stations.filter((_, i) => R.meta.outDeg[i] > 0), R.meta.outDeg.filter((d) => d > 0), cur, cb, 'Gare de départ');
 const pickAny = (cur, cb, t) => pickStation(R.meta.stations, R.meta.outDeg, cur, cb, t);
 const field = (label, ...c) => h('label', { class: 'field' }, label, ...c);
@@ -97,6 +101,7 @@ function viewDest() {
   const el = h('div', {},
     h('div', { class: 'row' }, h('div', { class: 'grow' }, picker('Départ', name(D.from), () => pickFrom(D.from, (s) => { D.from = s; runDest(); }))),
       h('button', { class: 'btn', onclick: () => { D.from = S.settings.home; runDest(); } }, name(S.settings.home))),
+    ptSel({ from: D.from, get pt() { return D.pt; }, set pt(v) { D.pt = v; } }, runDest),
     h('div', { class: 'sp' }),
     h('div', { class: 'seg' }, MODES.map(([k, l]) => h('button', { class: D.mode === k ? 'on' : '', onclick: () => { D.mode = k; runDest(); } }, l))),
     dateStrip(R.meta.dates, D.date, (d) => { D.date = d; runDest(); }),
@@ -121,7 +126,7 @@ const rtOpts = (mode, minStay) => (mode === 'rtn' ? { nights: 1, nightOut: true,
 async function runDest() {
   const tok = ++D.tok; D.loading = true; D.err = null; rerender();
   try {
-    const base = { from: D.from, date: D.date, cfg: S.settings, depFrom: effFrom(D.date, D.depFrom), depTo: D.depTo, allowNight: D.night };
+    const base = { from: D.from, date: D.date, pt: isParis(D.from) ? D.pt || undefined : undefined, cfg: ptCfg({ pt: isParis(D.from) && D.pt }), depFrom: effFrom(D.date, D.depFrom), depTo: D.depTo, allowNight: D.night };
     const r = D.mode === 'one' ? await rpc('destinations', { ...base, maxChanges: D.maxChanges, maxDur: D.maxDur || undefined })
       : await rpc('roundTrips', { ...base, ...rtOpts(D.mode, D.minStay), maxChanges: Math.min(D.maxChanges, 2) });
     if (tok !== D.tok) return; D.res = r;
@@ -231,6 +236,7 @@ function viewTrip() {
     h('div', { class: 'row' }, h('div', { class: 'grow' }, picker('Départ', name(T.from), () => pickFrom(T.from, (s) => { T.from = s; runTrip(); }))),
       h('button', { class: 'btn', onclick: () => { [T.from, T.to] = [T.to, T.from]; runTrip(); }, 'aria-label': 'Inverser' }, icon('swap')),
       h('div', { class: 'grow' }, picker('Arrivée', name(T.to), () => pickAny(T.to, (s) => { T.to = s; runTrip(); }, 'Gare d’arrivée')))),
+    ptSel({ from: T.from, get pt() { return T.pt; }, set pt(v) { T.pt = v; } }, runTrip),
     h('div', { class: 'seg', style: 'margin-top:8px' }, [['one', 'Aller simple'], ['rt', 'A/R journée'], ['rt1', 'A/R 1 nuit'], ['rtn', 'Nuit + journée']].map(([k, l]) => h('button', { class: (T.rt || 'one') === k ? 'on' : '', onclick: () => { T.rt = k; runTrip(); } }, l))),
     (T.rt || 'one') !== 'one' && T.rt !== 'rtn' && h('div', { class: 'row', style: 'margin-top:6px' }, field('Temps min. sur place', sel(STAY, T.minStay ?? S.settings.minStay, (v) => { T.minStay = +v; runTrip(); }))),
     T.rt === 'rtn' && h('div', { class: 'small muted', style: 'margin:6px 2px' }, 'Départ le soir en train de nuit, journée sur place, retour en train de nuit le soir même, de retour chez toi le lendemain avant 14 h 30. Aucune nuit d’hôtel. La date choisie est celle du départ.'),
@@ -250,12 +256,13 @@ async function runTrip() {
   const tok = ++T.tok; T.loading = true; T.err = null; rerender();
   try {
     const arrive = T.tmode === 'arrive';
-    const a = { from: T.from, to: T.to, date: T.date, cfg: S.settings, maxChanges: T.maxChanges, nearby: S.settings.nearby };
+    const tpt = isParis(T.from) && T.pt ? T.pt : undefined;
+    const a = { from: T.from, to: T.to, date: T.date, pt: tpt, cfg: ptCfg({ pt: tpt }), maxChanges: T.maxChanges, nearby: S.settings.nearby };
     if (arrive) { a.arrFrom = T.a1 ?? Math.max(0, T.t2 - 180); a.arrTo = T.t2; a.depFrom = S.settings.earliest; a.depTo = 1439; } else { a.depFrom = effFrom(T.date, T.t1); a.depTo = T.t2; }
     if (T.rt && T.rt !== 'one') {
-      const rr = await rpc('roundTrips', { from: T.from, to: T.to, date: T.date, cfg: S.settings, maxChanges: Math.min(T.maxChanges, 2), depFrom: a.depFrom, depTo: arrive ? 1439 : T.t2, ...rtOpts(T.rt, T.minStay ?? S.settings.minStay) });
+      const rr = await rpc('roundTrips', { from: T.from, to: T.to, date: T.date, pt: tpt, cfg: ptCfg({ pt: tpt }), maxChanges: Math.min(T.maxChanges, 2), depFrom: a.depFrom, depTo: arrive ? 1439 : T.t2, ...rtOpts(T.rt, T.minStay ?? S.settings.minStay) });
       if (tok !== T.tok) return; T.rtres = rr; T.res = []; T.next = null; T.loading = false; rerender();
-      if (!rr.some((p) => p.items.some((i) => !T.only || !i.altFrom))) { const o = { from: T.from, to: T.to, date: T.date, cfg: S.settings, maxChanges: Math.min(T.maxChanges, 2), depFrom: S.settings.earliest, depTo: 1439, only: T.only, ...rtOpts(T.rt, T.minStay ?? S.settings.minStay) }; rpc('nextRt', o).then((n) => { if (tok === T.tok) { T.next = n; rerender(); } }).catch(() => {}); }
+      if (!rr.some((p) => p.items.some((i) => !T.only || !i.altFrom))) { const o = { from: T.from, to: T.to, date: T.date, pt: tpt, cfg: ptCfg({ pt: tpt }), maxChanges: Math.min(T.maxChanges, 2), depFrom: S.settings.earliest, depTo: 1439, only: T.only, ...rtOpts(T.rt, T.minStay ?? S.settings.minStay) }; rpc('nextRt', o).then((n) => { if (tok === T.tok) { T.next = n; rerender(); } }).catch(() => {}); }
       return;
     }
     const r = await rpc('journeys', a); if (tok !== T.tok) return; T.res = r; T.next = null;

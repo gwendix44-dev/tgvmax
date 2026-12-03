@@ -126,3 +126,11 @@ test('A/R vers une destination précise', () => {
   const r = roundTrips(net, { cfg: {}, from: 'NANTES', to: 'PARIS (intramuros)', di: net.dayIndex(net.dates[4]), nights: 0, minStay: 240, maxChanges: 1 });
   assert.ok(r.length >= 1);
 });
+
+test('départ Paris : une gare précise ne montre que ses trains', () => {
+  const di = net.dayIndex(net.dates[5]);
+  const all = destinations(net, { cfg: {}, from: 'PARIS (intramuros)', di, depFrom: 240, depTo: 1439, maxChanges: 0 });
+  const gn = destinations(net, { cfg: { useAlts: false }, from: 'PARIS (intramuros)', pt: 'GN', di, depFrom: 240, depTo: 1439, maxChanges: 0 });
+  assert.ok(gn.length > 0 && gn.length < all.length);
+  for (const d of gn) for (const j of d.journeys) assert.equal(j.legs[0].ptO, 'GN');
+});

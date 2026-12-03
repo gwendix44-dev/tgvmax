@@ -75,7 +75,9 @@ const isParis = (n) => n === 'PARIS (intramuros)' || n === 'PARIS MONTPARNASSE V
 const PT = [['', 'Paris · toutes les gares'], ...Object.entries(PARIS_LABEL).map(([k, v]) => [k, `Paris ${v} uniquement`])];
 const ptSel = (st, go) => (isParis(st.from ?? st.f) && h('div', { class: 'row', style: 'margin-top:6px' }, field('Gare de Paris', sel(PT, st.pt || '', (v) => { st.pt = v; go(); }))));
 const ptCfg = (st) => (st.pt ? { ...S.settings, useAlts: false } : S.settings);
-const pickFrom = (cur, cb) => pickStation(R.meta.stations.filter((_, i) => R.meta.outDeg[i] > 0), R.meta.outDeg.filter((d) => d > 0), cur, cb, 'Gare de départ');
+const PT_EXTRAS = Object.entries(PARIS_LABEL).map(([k, v]) => ({ s: 'PARIS (intramuros)', pt: k, label: `Paris ${v} (cette gare uniquement)`, alias: k === 'MP' ? 'montparnasse' : '' }));
+const fromLabel = (f, pt) => (isParis(f) && pt ? `Paris ${PARIS_LABEL[pt]}` : name(f));
+const pickFrom = (cur, cb, curPt = '') => pickStation(R.meta.stations.filter((_, i) => R.meta.outDeg[i] > 0), R.meta.outDeg.filter((d) => d > 0), cur, cb, 'Gare de départ', cb.length > 1 ? PT_EXTRAS : [], curPt);
 const pickAny = (cur, cb, t) => pickStation(R.meta.stations, R.meta.outDeg, cur, cb, t);
 const field = (label, ...c) => h('label', { class: 'field' }, label, ...c);
 const timeIn = (val, on) => h('input', { type: 'time', value: toHM(val), onchange: (e) => e.target.value && on(toMin(e.target.value)) });
@@ -99,8 +101,8 @@ function viewDest() {
   const MODES = [['one', 'Aller simple'], ['rt', 'A/R journée'], ['rt1', 'A/R 1 nuit'], ['rt2', 'A/R 2 nuits'], ['rtn', 'Nuit + journée']];
   D.minStay ??= S.settings.minStay; D.only ??= true;
   const el = h('div', {},
-    h('div', { class: 'row' }, h('div', { class: 'grow' }, picker('Départ', name(D.from), () => pickFrom(D.from, (s) => { D.from = s; runDest(); }))),
-      h('button', { class: 'btn', onclick: () => { D.from = S.settings.home; runDest(); } }, name(S.settings.home))),
+    h('div', { class: 'row' }, h('div', { class: 'grow' }, picker('Départ', fromLabel(D.from, D.pt), () => pickFrom(D.from, (s, pt) => { D.from = s; D.pt = pt || ''; runDest(); }, D.pt))),
+      h('button', { class: 'btn', onclick: () => { D.from = S.settings.home; D.pt = ''; runDest(); } }, name(S.settings.home))),
     ptSel({ from: D.from, get pt() { return D.pt; }, set pt(v) { D.pt = v; } }, runDest),
     h('div', { class: 'sp' }),
     h('div', { class: 'seg' }, MODES.map(([k, l]) => h('button', { class: D.mode === k ? 'on' : '', onclick: () => { D.mode = k; runDest(); } }, l))),
@@ -233,8 +235,8 @@ function viewTrip() {
   const arrive = T.tmode === 'arrive';
   const route = { from: T.from, to: T.to };
   const el = h('div', {},
-    h('div', { class: 'row' }, h('div', { class: 'grow' }, picker('Départ', name(T.from), () => pickFrom(T.from, (s) => { T.from = s; runTrip(); }))),
-      h('button', { class: 'btn', onclick: () => { [T.from, T.to] = [T.to, T.from]; runTrip(); }, 'aria-label': 'Inverser' }, icon('swap')),
+    h('div', { class: 'row' }, h('div', { class: 'grow' }, picker('Départ', fromLabel(T.from, T.pt), () => pickFrom(T.from, (s, pt) => { T.from = s; T.pt = pt || ''; runTrip(); }, T.pt))),
+      h('button', { class: 'btn', onclick: () => { [T.from, T.to] = [T.to, T.from]; T.pt = ''; runTrip(); }, 'aria-label': 'Inverser' }, icon('swap')),
       h('div', { class: 'grow' }, picker('Arrivée', name(T.to), () => pickAny(T.to, (s) => { T.to = s; runTrip(); }, 'Gare d’arrivée')))),
     ptSel({ from: T.from, get pt() { return T.pt; }, set pt(v) { T.pt = v; } }, runTrip),
     h('div', { class: 'seg', style: 'margin-top:8px' }, [['one', 'Aller simple'], ['rt', 'A/R journée'], ['rt1', 'A/R 1 nuit'], ['rtn', 'Nuit + journée']].map(([k, l]) => h('button', { class: (T.rt || 'one') === k ? 'on' : '', onclick: () => { T.rt = k; runTrip(); } }, l))),

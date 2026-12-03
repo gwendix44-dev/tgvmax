@@ -41,16 +41,18 @@ export function openSheet(title, content, onClose) {
   return { close, body: bd.querySelector('.body') };
 }
 
-export function pickStation(stations, outDeg, current, onPick, title = 'Choisir une gare') {
+export function pickStation(stations, outDeg, current, onPick, title = 'Choisir une gare', extras = [], curPt = '') {
   const input = h('input', { type: 'search', placeholder: 'Rechercher une gare ou une ville…', autofocus: true, style: 'width:100%;margin:2px 0 8px;padding:11px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card)' });
   const list = h('div', { class: 'list-sel' });
   const all = stations.map((s, i) => ({ s, k: norm(pretty(s)), deg: outDeg[i] })).sort((a, b) => b.deg - a.deg);
+  const ex = extras.map((e) => ({ ...e, k: norm(e.label + ' paris ' + (e.alias || '')) }));
   const sheet = openSheet(title, [input, list]);
   const draw = () => {
     const q = norm(input.value);
     const m = (q ? all.filter((x) => x.k.includes(q)) : all.slice(0, 40)).slice(0, 60);
-    list.replaceChildren(...m.map((x) => h('button', { onclick: () => { onPick(x.s); sheet.close(); } }, pretty(x.s) + (x.s.includes('(intramuros)') ? ' (toutes gares)' : ''), x.s === current ? ' ✓' : '')));
-    if (!m.length) list.append(h('div', { class: 'empty' }, 'Aucune gare trouvée'));
+    const me = q ? ex.filter((x) => x.k.includes(q)) : ex;
+    list.replaceChildren(...me.map((x) => h('button', { onclick: () => { onPick(x.s, x.pt); sheet.close(); } }, x.label, x.s === current && x.pt === curPt ? ' ✓' : '')), ...m.map((x) => h('button', { onclick: () => { onPick(x.s, ''); sheet.close(); } }, pretty(x.s) + (x.s.includes('(intramuros)') ? ' (toutes gares)' : ''), x.s === current && !curPt ? ' ✓' : '')));
+    if (!m.length && !me.length) list.append(h('div', { class: 'empty' }, 'Aucune gare trouvée'));
   };
   input.addEventListener('input', draw); draw(); setTimeout(() => input.focus(), 60);
 }

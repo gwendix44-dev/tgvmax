@@ -102,15 +102,16 @@ function viewDest() {
   D.minStay ??= S.settings.minStay; D.only ??= true;
   const modeLbl = (MODES.find((m) => m[0] === D.mode) || MODES[0])[1];
   const bar = h('button', { class: 'item', style: 'margin:4px 0 8px', onclick: () => { D.fold = !D.fold; rerender(); }, 'aria-expanded': String(!D.fold) },
-    h('div', { class: 'row' }, h('div', { class: 't grow' }, D.fold ? 'Filtres' : 'Replier les filtres'), h('span', { class: 'muted' }, D.fold ? '▾ Ouvrir' : '▴ Replier')),
-    D.fold && h('div', { class: 's' }, `${fromLabel(D.from, D.pt)} · ${modeLbl} · ${fmtShort(D.date)} · ${fmtTime(D.depFrom)}–${fmtTime(D.depTo)}`));
-  const ctl = [
+    h('div', { class: 'row' }, h('div', { class: 't grow' }, 'Paramètres'), h('span', { class: 'muted' }, D.fold ? '▾ Ouvrir' : '▴ Replier')),
+    D.fold && h('div', { class: 's' }, `${modeLbl} · ${fmtTime(D.depFrom)}–${fmtTime(D.depTo)} · ${D.maxChanges} corr. max${D.only ? ' · départ ' + name(D.from) + ' uniquement' : ''}`));
+  const top = [
     h('div', { class: 'row' }, h('div', { class: 'grow' }, picker('Départ', fromLabel(D.from, D.pt), () => pickFrom(D.from, (s, pt) => { D.from = s; D.pt = pt || ''; runDest(); }, D.pt))),
       h('button', { class: 'btn', onclick: () => { D.from = S.settings.home; D.pt = ''; runDest(); } }, name(S.settings.home))),
     ptSel({ from: D.from, get pt() { return D.pt; }, set pt(v) { D.pt = v; } }, runDest),
-    h('div', { class: 'sp' }),
-    h('div', { class: 'seg' }, MODES.map(([k, l]) => h('button', { class: D.mode === k ? 'on' : '', onclick: () => { D.mode = k; runDest(); } }, l))),
     dateStrip(R.meta.dates, D.date, (d) => { D.date = d; runDest(); }),
+  ];
+  const ctl = [
+    h('div', { class: 'seg' }, MODES.map(([k, l]) => h('button', { class: D.mode === k ? 'on' : '', onclick: () => { D.mode = k; runDest(); } }, l))),
     h('div', { class: 'card flat' },
       h('div', { class: 'row wrap' },
         field('Départ dès', timeIn(D.depFrom, (v) => { D.depFrom = v; runDest(); })), field('Départ avant', timeIn(D.depTo, (v) => { D.depTo = v; runDest(); })),
@@ -121,7 +122,7 @@ function viewDest() {
       h('div', { class: 'row', style: 'margin-top:10px' }, h('span', { class: 'small grow' }, `Départ uniquement de ${name(D.from)}`), h('input', { type: 'checkbox', class: 'switch', checked: D.only, onchange: (e) => { D.only = e.target.checked; D.showAlt = false; rerender(); } })),
       h('div', { class: 'row', style: 'margin-top:10px' }, h('span', { class: 'small grow' }, 'Inclure les trains de nuit'), h('input', { type: 'checkbox', class: 'switch', checked: D.night, onchange: (e) => { D.night = e.target.checked; runDest(); } }))),
   ];
-  const el = h('div', {}, bar, ...(D.fold ? [] : ctl),
+  const el = h('div', {}, ...top, bar, ...(D.fold ? [] : ctl),
     h('div', { class: 'row', style: 'margin:6px 0' }, h('div', { class: 'seg grow' }, [['list', 'Liste'], ['map', 'Carte']].map(([k, l]) => h('button', { class: D.view === k ? 'on' : '', onclick: () => { D.view = k; if (k === 'map') D.fold = true; rerender(); } }, l)))),
     destResults());
   if (!D.res && !D.loading && !D.err) setTimeout(runDest, 0);
@@ -242,24 +243,26 @@ function viewTrip() {
   const route = { from: T.from, to: T.to };
   const rtLbl = { rt: 'A/R journée', rt1: 'A/R 1 nuit', rtn: 'Nuit + journée' }[T.rt];
   const bar = h('button', { class: 'item', style: 'margin:4px 0 8px', onclick: () => { T.fold = !T.fold; rerender(); }, 'aria-expanded': String(!T.fold) },
-    h('div', { class: 'row' }, h('div', { class: 't grow' }, T.fold ? 'Filtres' : 'Replier les filtres'), h('span', { class: 'muted' }, T.fold ? '▾ Ouvrir' : '▴ Replier')),
-    T.fold && h('div', { class: 's' }, `${fromLabel(T.from, T.pt)} → ${name(T.to)} · ${rtLbl ? rtLbl + ' · ' : ''}${fmtShort(T.date)} · ${arrive ? 'arrivée ' + fmtTime(T.a1 ?? Math.max(0, T.t2 - 180)) : 'départ ' + fmtTime(T.t1)}–${fmtTime(T.t2)}`));
-  const ctl = [
+    h('div', { class: 'row' }, h('div', { class: 't grow' }, 'Paramètres'), h('span', { class: 'muted' }, T.fold ? '▾ Ouvrir' : '▴ Replier')),
+    T.fold && h('div', { class: 's' }, `${rtLbl || 'Aller simple'} · ${arrive ? 'arrivée ' + fmtTime(T.a1 ?? Math.max(0, T.t2 - 180)) : 'départ ' + fmtTime(T.t1)}–${fmtTime(T.t2)} · ${T.maxChanges} corr. max${T.only ? ' · départ ' + name(T.from) + ' uniquement' : ''}`));
+  const top = [
     h('div', { class: 'row' }, h('div', { class: 'grow' }, picker('Départ', fromLabel(T.from, T.pt), () => pickFrom(T.from, (s, pt) => { T.from = s; T.pt = pt || ''; runTrip(); }, T.pt))),
       h('button', { class: 'btn', onclick: () => { [T.from, T.to] = [T.to, T.from]; T.pt = ''; runTrip(); }, 'aria-label': 'Inverser' }, icon('swap')),
       h('div', { class: 'grow' }, picker('Arrivée', name(T.to), () => pickAny(T.to, (s) => { T.to = s; runTrip(); }, 'Gare d’arrivée')))),
     ptSel({ from: T.from, get pt() { return T.pt; }, set pt(v) { T.pt = v; } }, runTrip),
+    dateStrip(R.meta.dates, T.date, (d) => { T.date = d; runTrip(); }),
+  ];
+  const ctl = [
     h('div', { class: 'seg', style: 'margin-top:8px' }, [['one', 'Aller simple'], ['rt', 'A/R journée'], ['rt1', 'A/R 1 nuit'], ['rtn', 'Nuit + journée']].map(([k, l]) => h('button', { class: (T.rt || 'one') === k ? 'on' : '', onclick: () => { T.rt = k; runTrip(); } }, l))),
     (T.rt || 'one') !== 'one' && T.rt !== 'rtn' && h('div', { class: 'row', style: 'margin-top:6px' }, field('Temps min. sur place', sel(STAY, T.minStay ?? S.settings.minStay, (v) => { T.minStay = +v; runTrip(); }))),
     T.rt === 'rtn' && h('div', { class: 'small muted', style: 'margin:6px 2px' }, 'Départ le soir en train de nuit, journée sur place, retour en train de nuit le soir même, de retour chez toi le lendemain avant 14 h 30. Aucune nuit d’hôtel. La date choisie est celle du départ.'),
     h('div', { class: 'row', style: 'margin-top:8px' }, h('span', { class: 'small grow' }, `Départ uniquement de ${name(T.from)}`), h('input', { type: 'checkbox', class: 'switch', checked: T.only, onchange: (e) => { T.only = e.target.checked; T.showAlt = false; rerender(); } })),
-    dateStrip(R.meta.dates, T.date, (d) => { T.date = d; runTrip(); }),
     h('div', { class: 'card flat' },
       h('div', { class: 'seg' }, [['depart', 'Je pars entre'], ['arrive', 'Je veux arriver entre']].map(([k, l]) => h('button', { class: T.tmode === k ? 'on' : '', onclick: () => { T.tmode = k; if (k === 'arrive' && T.t2 < 300) T.t2 = 780; runTrip(); } }, l))),
       h('div', { class: 'row wrap', style: 'margin-top:10px' }, field(arrive ? 'Pas avant' : 'Départ dès', timeIn(arrive ? (T.a1 ?? Math.max(0, T.t2 - 180)) : T.t1, (v) => { if (arrive) T.a1 = v; else T.t1 = v; runTrip(); })),
         field(arrive ? 'Au plus tard' : 'Départ avant', timeIn(T.t2, (v) => { T.t2 = v; if (arrive) T.a1 = null; runTrip(); })), field('Correspondances', sel(chgOpts, T.maxChanges, (v) => { T.maxChanges = +v; runTrip(); })))),
   ];
-  const el = h('div', {}, bar, ...(T.fold ? [] : ctl),
+  const el = h('div', {}, ...top, bar, ...(T.fold ? [] : ctl),
     h('div', { class: 'row', style: 'margin:6px 0' }, h('div', { class: 'seg grow' }, [['time', 'Par heure'], ['dur', 'Plus rapide'], ['chg', 'Moins de corr.']].map(([k, l]) => h('button', { class: T.sort === k ? 'on' : '', onclick: () => { T.sort = k; rerender(); } }, l))),
       h('button', { class: 'btn', onclick: () => { toggleFav('route', route); rerender(); }, 'aria-label': 'Favori' }, favHas('route', route) ? '★' : '☆')),
     tripResults());

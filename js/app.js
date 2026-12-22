@@ -100,7 +100,11 @@ function viewDest() {
   D.date ||= firstDate(); D.from ||= S.settings.home; D.depFrom ??= S.settings.earliest; D.depTo ??= S.settings.latest; D.maxChanges ??= S.settings.maxChanges;
   const MODES = [['one', 'Aller simple'], ['rt', 'A/R journée'], ['rt1', 'A/R 1 nuit'], ['rt2', 'A/R 2 nuits'], ['rtn', 'Nuit + journée']];
   D.minStay ??= S.settings.minStay; D.only ??= true;
-  const el = h('div', {},
+  const modeLbl = (MODES.find((m) => m[0] === D.mode) || MODES[0])[1];
+  const bar = h('button', { class: 'item', style: 'margin:4px 0 8px', onclick: () => { D.fold = !D.fold; rerender(); }, 'aria-expanded': String(!D.fold) },
+    h('div', { class: 'row' }, h('div', { class: 't grow' }, D.fold ? 'Filtres' : 'Replier les filtres'), h('span', { class: 'muted' }, D.fold ? '▾ Ouvrir' : '▴ Replier')),
+    D.fold && h('div', { class: 's' }, `${fromLabel(D.from, D.pt)} · ${modeLbl} · ${fmtShort(D.date)} · ${fmtTime(D.depFrom)}–${fmtTime(D.depTo)}`));
+  const ctl = [
     h('div', { class: 'row' }, h('div', { class: 'grow' }, picker('Départ', fromLabel(D.from, D.pt), () => pickFrom(D.from, (s, pt) => { D.from = s; D.pt = pt || ''; runDest(); }, D.pt))),
       h('button', { class: 'btn', onclick: () => { D.from = S.settings.home; D.pt = ''; runDest(); } }, name(S.settings.home))),
     ptSel({ from: D.from, get pt() { return D.pt; }, set pt(v) { D.pt = v; } }, runDest),
@@ -116,7 +120,9 @@ function viewDest() {
       D.mode !== 'one' && D.mode !== 'rtn' && h('div', { class: 'row wrap', style: 'margin-top:8px' }, field('Temps min. sur place', sel(STAY, D.minStay, (v) => { D.minStay = +v; runDest(); }))),
       h('div', { class: 'row', style: 'margin-top:10px' }, h('span', { class: 'small grow' }, `Départ uniquement de ${name(D.from)}`), h('input', { type: 'checkbox', class: 'switch', checked: D.only, onchange: (e) => { D.only = e.target.checked; D.showAlt = false; rerender(); } })),
       h('div', { class: 'row', style: 'margin-top:10px' }, h('span', { class: 'small grow' }, 'Inclure les trains de nuit'), h('input', { type: 'checkbox', class: 'switch', checked: D.night, onchange: (e) => { D.night = e.target.checked; runDest(); } }))),
-    h('div', { class: 'row', style: 'margin:6px 0' }, h('div', { class: 'seg grow' }, [['list', 'Liste'], ['map', 'Carte']].map(([k, l]) => h('button', { class: D.view === k ? 'on' : '', onclick: () => { D.view = k; rerender(); } }, l)))),
+  ];
+  const el = h('div', {}, bar, ...(D.fold ? [] : ctl),
+    h('div', { class: 'row', style: 'margin:6px 0' }, h('div', { class: 'seg grow' }, [['list', 'Liste'], ['map', 'Carte']].map(([k, l]) => h('button', { class: D.view === k ? 'on' : '', onclick: () => { D.view = k; if (k === 'map') D.fold = true; rerender(); } }, l)))),
     destResults());
   if (!D.res && !D.loading && !D.err) setTimeout(runDest, 0);
   return el;

@@ -32,9 +32,12 @@ export class Network {
       const x = this.sid.get(a), y = this.sid.get(b); if (x === undefined || y === undefined) continue;
       this.link.set(x * 512 + y, { min, how }); this.link.set(y * 512 + x, { min, how });
     }
+    this.ouigo = new Map(); // relations (origine>destination) où OUIGO circule aussi : bit 1 = grande vitesse, bit 2 = train classique
+    for (let i = 0; snap.ouigo && i < snap.ouigo.length; i += 3) { const k = snap.ouigo[i] * 512 + snap.ouigo[i + 1]; this.ouigo.set(k, (this.ouigo.get(k) || 0) | (snap.ouigo[i + 2] ? 2 : 1)); }
     const mk = (di, ti, o, d, dep, arr, sure) => {
       const [no, ai] = snap.trains[ti]; const ax = snap.axes[ai];
       const leg = { di, ti, no, ax, o, d, dep, s: di * DAY + dep, e: di * DAY + arr, night: ax === 'IC NUIT', sure };
+      const og = this.ouigo.get(o * 512 + d); if (og) leg.og = og;
       if (this.parisIds.has(o)) leg.ptO = parisTerminal(ax, snap.stations[d], snap.stations[o]);
       if (this.parisIds.has(d)) leg.ptD = parisTerminal(ax, snap.stations[o], snap.stations[d]);
       const k = ((di * 32768 + ti) * 512 + o) * 512 + d;

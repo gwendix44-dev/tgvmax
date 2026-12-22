@@ -68,7 +68,7 @@ function welcome() {
 
 // ---------- Source des données ----------
 const PLANNER = 'https://www.maxjeune-tgvinoui.sncf/sncf-connect/max-planner';
-const sourceNote = () => h('div', { class: 'tiny muted', style: 'margin:10px 2px' }, 'Données officielles MAX JEUNE de la SNCF, publiées une fois par jour en début de matinée. Des places sont ajoutées ou prises ensuite dans la journée et les OUIGO n’y figurent pas : la liste peut différer de SNCF Connect, qui est en temps réel. Les trains « à vérifier » circulent mais n’avaient pas de place MAX ce matin. Avant de réserver, vérifie dans le ', h('a', { href: PLANNER, target: '_blank', rel: 'noopener' }, 'Max Planner'), '.');
+const sourceNote = () => h('div', { class: 'tiny muted', style: 'margin:10px 2px' }, 'Données officielles MAX JEUNE de la SNCF, publiées une fois par jour en début de matinée. Des places sont ajoutées ou prises ensuite dans la journée et les horaires et places OUIGO n’y figurent pas (on indique seulement qu’un OUIGO circule sur la liaison) : la liste peut différer de SNCF Connect, qui est en temps réel. Les trains « à vérifier » circulent mais n’avaient pas de place MAX ce matin. Avant de réserver, vérifie dans le ', h('a', { href: PLANNER, target: '_blank', rel: 'noopener' }, 'Max Planner'), '.');
 
 // ---------- Aides communes ----------
 const isParis = (n) => n === 'PARIS (intramuros)' || n === 'PARIS MONTPARNASSE VAUGIRARD';

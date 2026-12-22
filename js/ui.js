@@ -116,6 +116,8 @@ export function journeyCard(j, meta, { dim = false, actions = [], title = '' } =
       h('span', { class: 'meta' }, h('span', {}, `${AXE[l.ax] || l.ax} · train ${l.no}`), (l.sure === false ? h('span', { class: 'chip warn' }, 'Place non vue ce matin') : h('span', { class: 'chip ok' }, 'Place MAX ✓')), l.night && moon(), sameAsPrev && h('span', { class: 'chip gray' }, 'même train'))));
   });
   const notes = [];
+  const og = j.legs.filter((l) => l.og);
+  if (og.length) notes.push(`OUIGO circule aussi ${og.length === j.legs.length ? 'sur ce trajet' : 'sur ' + og.map((l) => pretty(nm(l.o)) + ' → ' + pretty(nm(l.d))).join(', ')}${og.some((l) => l.og & 1) ? '' : ' (train classique uniquement)'} : ses horaires et places ne sont pas dans les données ouvertes. À vérifier dans le Max Planner.`);
   if (j.altFrom) notes.push(`Départ depuis ${pretty(nm(j.legs[0].o))} : prévoir ≈ ${fmtDur(j.altFrom.min)} depuis ${pretty(j.altFrom.main)} (${j.altFrom.how}, hors MAX, estimation).`);
   if (j.altTo) notes.push(`Arrivée à ${pretty(nm(j.legs.at(-1).d))} : ≈ ${fmtDur(j.altTo.min)} de plus pour rejoindre ${pretty(j.altTo.main)} (${j.altTo.how}, hors MAX, estimation).`);
   const foot = h('div', { class: 'jfoot' },

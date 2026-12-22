@@ -187,3 +187,9 @@ test('v2 : tous les trajets (0 à 2 correspondances) sont cohérents — gares l
     }
   }
 });
+
+test('OUIGO : la liaison est signalée quand un OUIGO circule aussi (Nantes → Paris)', () => {
+  const l = net2.fromAll[net2.id('NANTES')].find((x) => x.d === net2.id('PARIS (intramuros)'));
+  assert.equal(l.og & 1, 1);
+  assert.ok(!net2.fromAll[net2.id('PARIS (intramuros)')].find((x) => x.d === net2.id('DUNKERQUE')).og);
+});

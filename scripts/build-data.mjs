@@ -4,7 +4,8 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 const API = 'https://data.sncf.com/api/explore/v2.1/catalog/datasets/tgvmax';
-const URL_EXPORT = `${API}/exports/json?select=date,train_no,axe,origine,destination,heure_depart,heure_arrivee&where=${encodeURIComponent('od_happy_card="OUI"')}`;
+// On récupère TOUS les trains (od_happy_card OUI = place MAX vue au moment de la mise à jour, NON = train qui circule sans place MAX à ce moment).
+const URL_EXPORT = `${API}/exports/json?select=date,train_no,axe,origine,destination,heure_depart,heure_arrivee,od_happy_card`;
 
 const args = process.argv.slice(2);
 const arg = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
@@ -22,6 +23,14 @@ else {
 }
 if (!Array.isArray(raw) || raw.length < 1000) throw new Error(`Jeu de données suspect (${raw?.length} lignes) : abandon`);
 
+// Trains « possibles » (sans place MAX ce matin) : on ne garde que ceux qui peuvent réellement ouvrir des places MAX,
+// soit une relation (origine → destination) où une place MAX est apparue au moins un jour de la période ; jamais les cars ni les Intercités sans réservation.
+const hasFlag0 = raw.some((r) => r.od_happy_card !== undefined);
+if (hasFlag0) {
+  const okPair = new Set(raw.filter((r) => r.od_happy_card === 'OUI').map((r) => `${r.origine}>${r.destination}`));
+  const NOT_MAX = new Set(['AUTOCAR SNCF', 'IC SRO']);
+  raw = raw.filter((r) => r.od_happy_card === 'OUI' || (okPair.has(`${r.origine}>${r.destination}`) && !NOT_MAX.has(r.axe)));
+}
 const dates = [...new Set(raw.map((r) => r.date))].sort();
 const dIdx = new Map(dates.map((d, i) => [d, i]));
 const stations = [...new Set(raw.flatMap((r) => [r.origine, r.destination]))].sort();
@@ -29,25 +38,30 @@ const sIdx = new Map(stations.map((s, i) => [s, i]));
 const axes = [...new Set(raw.map((r) => r.axe))].sort();
 const aIdx = new Map(axes.map((a, i) => [a, i]));
 const trains = []; const tIdx = new Map();
-const rows = []; const seen = new Set();
-
+// Un « motif » = un train + une origine/destination + des horaires ; deux masques de dates : il circule / place MAX vue.
+const pats = new Map();
+const hasFlag = raw.some((r) => r.od_happy_card !== undefined);
+if (dates.length > 52) throw new Error('Trop de dates pour les masques');
 for (const r of raw) {
   const tk = `${r.train_no}|${r.axe}`;
   let ti = tIdx.get(tk);
   if (ti === undefined) { ti = trains.length; tIdx.set(tk, ti); trains.push([r.train_no, aIdx.get(r.axe)]); }
   const dep = hm(r.heure_depart); let arr = hm(r.heure_arrivee);
   if (arr <= dep) arr += 1440; // arrivée le lendemain (trains de nuit, etc.)
-  const row = [dIdx.get(r.date), ti, sIdx.get(r.origine), sIdx.get(r.destination), dep, arr];
-  const key = row.join(',');
-  if (seen.has(key)) continue;
-  seen.add(key); rows.push(row);
+  const k = [ti, sIdx.get(r.origine), sIdx.get(r.destination), dep, arr].join(',');
+  let p = pats.get(k); if (!p) { p = { f: k.split(',').map(Number), all: 0, ok: 0 }; pats.set(k, p); }
+  const bit = 2 ** dIdx.get(r.date);
+  if (Math.floor(p.all / bit) % 2 === 0) p.all += bit;
+  const sure = !hasFlag || r.od_happy_card === 'OUI';
+  if (sure && Math.floor(p.ok / bit) % 2 === 0) p.ok += bit;
 }
-rows.sort((a, b) => a[0] - b[0] || a[4] - b[4] || a[1] - b[1]);
-
+const list = [...pats.values()].sort((a, b) => a.f[3] - b.f[3] || a.f[0] - b.f[0]);
+const rowsN = list.length;
+const pat = list.flatMap((p) => [...p.f, p.all, p.ok]);
 // Date de la dernière mise à jour du jeu de données par la SNCF (quotidienne, début de matinée).
 let sourceUpdated = null;
 try { const m = await (await fetch(API, { headers: { accept: 'application/json' } })).json(); sourceUpdated = m?.metas?.default?.data_processed || m?.metas?.default?.modified || null; } catch {}
-const snap = { v: 1, generated: new Date().toISOString(), sourceUpdated, source: 'data.sncf.com/tgvmax', dates, stations, axes, trains, rows: rows.flat() };
+const snap = { v: 2, generated: new Date().toISOString(), sourceUpdated, source: 'data.sncf.com/tgvmax', dates, stations, axes, trains, pat };
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, JSON.stringify(snap));
-console.log(`OK ${rows.length} places MAX, ${stations.length} gares, ${dates.length} jours (${dates[0]} → ${dates.at(-1)}) → ${out}`);
+console.log(`OK ${rowsN} motifs (dont places MAX vues ce matin : ${list.filter((p) => p.ok).length}), ${stations.length} gares, ${dates.length} jours (${dates[0]} → ${dates.at(-1)}) → ${out}`);

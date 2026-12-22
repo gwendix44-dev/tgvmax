@@ -68,7 +68,7 @@ function welcome() {
 
 // ---------- Source des données ----------
 const PLANNER = 'https://www.maxjeune-tgvinoui.sncf/sncf-connect/max-planner';
-const sourceNote = () => h('div', { class: 'tiny muted', style: 'margin:10px 2px' }, 'Données officielles MAX JEUNE de la SNCF, publiées une fois par jour en début de matinée. Des places sont ajoutées ou prises ensuite dans la journée et les OUIGO n’y figurent pas : la liste peut différer de SNCF Connect, qui est en temps réel. Avant de réserver, vérifie dans le ', h('a', { href: PLANNER, target: '_blank', rel: 'noopener' }, 'Max Planner'), '.');
+const sourceNote = () => h('div', { class: 'tiny muted', style: 'margin:10px 2px' }, 'Données officielles MAX JEUNE de la SNCF, publiées une fois par jour en début de matinée. Des places sont ajoutées ou prises ensuite dans la journée et les OUIGO n’y figurent pas : la liste peut différer de SNCF Connect, qui est en temps réel. Les trains « à vérifier » circulent mais n’avaient pas de place MAX ce matin. Avant de réserver, vérifie dans le ', h('a', { href: PLANNER, target: '_blank', rel: 'noopener' }, 'Max Planner'), '.');
 
 // ---------- Aides communes ----------
 const isParis = (n) => n === 'PARIS (intramuros)' || n === 'PARIS MONTPARNASSE VAUGIRARD';
@@ -99,7 +99,7 @@ const alertBtn = (draft) => h('button', { class: 'btn sm', onclick: () => alertF
 function viewDest() {
   D.date ||= firstDate(); D.from ||= S.settings.home; D.depFrom ??= S.settings.earliest; D.depTo ??= S.settings.latest; D.maxChanges ??= S.settings.maxChanges;
   const MODES = [['one', 'Aller simple'], ['rt', 'A/R journée'], ['rt1', 'A/R 1 nuit'], ['rt2', 'A/R 2 nuits'], ['rtn', 'Nuit + journée']];
-  D.minStay ??= S.settings.minStay; D.only ??= true;
+  D.minStay ??= S.settings.minStay; D.only ??= true; D.poss ??= false;
   const modeLbl = (MODES.find((m) => m[0] === D.mode) || MODES[0])[1];
   const bar = h('button', { class: 'item', style: 'margin:4px 0 8px', onclick: () => { D.fold = !D.fold; rerender(); }, 'aria-expanded': String(!D.fold) },
     h('div', { class: 'row' }, h('div', { class: 't grow' }, 'Paramètres'), h('span', { class: 'muted' }, D.fold ? '▾ Ouvrir' : '▴ Replier')),
@@ -120,6 +120,7 @@ function viewDest() {
       D.mode === 'rtn' && h('div', { class: 'small muted', style: 'margin-top:8px' }, 'Départ le soir en train de nuit, journée sur place, retour en train de nuit le soir même, de retour chez toi le lendemain avant 14 h 30. Aucune nuit d’hôtel.'),
       D.mode !== 'one' && D.mode !== 'rtn' && h('div', { class: 'row wrap', style: 'margin-top:8px' }, field('Temps min. sur place', sel(STAY, D.minStay, (v) => { D.minStay = +v; runDest(); }))),
       h('div', { class: 'row', style: 'margin-top:10px' }, h('span', { class: 'small grow' }, `Départ uniquement de ${name(D.from)}`), h('input', { type: 'checkbox', class: 'switch', checked: D.only, onchange: (e) => { D.only = e.target.checked; D.showAlt = false; rerender(); } })),
+      h('div', { class: 'row', style: 'margin-top:10px' }, h('span', { class: 'small grow' }, 'Inclure les trains possibles (sans place vue ce matin, à vérifier)'), h('input', { type: 'checkbox', class: 'switch', checked: D.poss, onchange: (e) => { D.poss = e.target.checked; runDest(); } })),
       h('div', { class: 'row', style: 'margin-top:10px' }, h('span', { class: 'small grow' }, 'Inclure les trains de nuit'), h('input', { type: 'checkbox', class: 'switch', checked: D.night, onchange: (e) => { D.night = e.target.checked; runDest(); } }))),
   ];
   const el = h('div', {}, ...top, bar, ...(D.fold ? [] : ctl),
@@ -135,7 +136,7 @@ const rtOpts = (mode, minStay) => (mode === 'rtn' ? { nights: 1, nightOut: true,
 async function runDest() {
   const tok = ++D.tok; D.loading = true; D.err = null; rerender();
   try {
-    const base = { from: D.from, date: D.date, pt: isParis(D.from) ? D.pt || undefined : undefined, cfg: ptCfg({ pt: isParis(D.from) && D.pt }), depFrom: effFrom(D.date, D.depFrom), depTo: D.depTo, allowNight: D.night };
+    const base = { from: D.from, date: D.date, pt: isParis(D.from) ? D.pt || undefined : undefined, cfg: ptCfg({ pt: isParis(D.from) && D.pt }), depFrom: effFrom(D.date, D.depFrom), depTo: D.depTo, allowNight: D.night, poss: D.poss };
     const r = D.mode === 'one' ? await rpc('destinations', { ...base, maxChanges: D.maxChanges, maxDur: D.maxDur || undefined })
       : await rpc('roundTrips', { ...base, ...rtOpts(D.mode, D.minStay), maxChanges: Math.min(D.maxChanges, 2) });
     if (tok !== D.tok) return; D.res = r;
@@ -147,7 +148,8 @@ function destResults() {
   if (D.err) return h('div', { class: 'card' }, D.err);
   let res = D.res || [];
   if (D.mode !== 'one' && D.maxDur) res = res.filter((p) => p.items.some((i) => i.out.dur <= D.maxDur && i.back.dur <= D.maxDur));
-  if (!res.length) return h('div', { class: 'empty' }, D.mode === 'one' ? 'Aucune place MAX à cette date avec ces critères.' : 'Aucun aller-retour avec places MAX sur tous les tronçons. Essaie une autre date, plus de correspondances ou un temps sur place plus court (Plus → Réglages).');
+  const possLink = !D.poss && h('div', { class: 'banner' }, h('span', {}, 'Rien de vu ce matin ne veut pas dire « complet » : SNCF ajoute des places toute la journée. '), h('a', { href: '#', onclick: (e) => { e.preventDefault(); D.poss = true; runDest(); } }, 'Voir les trains possibles'));
+  if (!res.length) return [h('div', { class: 'empty' }, D.mode === 'one' ? 'Aucune place MAX vue ce matin à cette date avec ces critères.' : 'Aucun aller-retour avec places MAX vues ce matin sur tous les tronçons. Essaie une autre date, plus de correspondances ou un temps sur place plus court (Plus → Réglages).'), possLink];
   const info = h('div', { class: 'small muted', style: 'margin:2px 2px 6px' }, `${res.length} destination${res.length > 1 ? 's' : ''} · ${fmtDay(D.date)}`);
   if (D.view === 'map') return [info, mapView(D.only && !D.showAlt ? res.filter((r) => (D.mode === 'one' ? !r.viaAlt : !r.items.every((i) => i.altFrom))) : res)];
   const seeBtn = (n, on) => h('div', { class: 'banner' }, h('span', {}, `${n} autre${n > 1 ? 's' : ''} destination${n > 1 ? 's' : ''} disponible${n > 1 ? 's' : ''} depuis d’autres gares. `), h('a', { href: '#', onclick: (e) => { e.preventDefault(); D.showAlt = true; rerender(); } }, on));
@@ -173,7 +175,7 @@ function destRow(r) {
     h('div', { class: 'row' }, h('div', { class: 't grow' }, name(r.name)), h('span', { class: 'muted small times' }, fmtDur(f.dur))),
     r.others?.length > 0 && h('div', { class: 's' }, `ou ${r.others.map(name).join(', ')}`),
     h('div', { class: 's' }, `${fmtTime(f.s)} → ${fmtTime(f.e)}${r.n > 1 ? ` · ${r.n} horaires` : ''}`),
-    h('div', { class: 'chips' }, f.changes ? chip(`${f.changes} corr.`, 'warn') : chip('Direct', 'ok'), r.journeys.some((j) => j.night) && chip('Nuit', 'night'), r.viaAlt && chip(`Depuis ${name(R.meta.stations[f.legs[0].o])}`, 'gray'),
+    h('div', { class: 'chips' }, f.changes ? chip(`${f.changes} corr.`, 'warn') : chip('Direct', 'ok'), r.journeys.some((j) => j.night) && chip('Nuit', 'night'), r.onlyPoss && chip('À vérifier', 'warn'), r.viaAlt && chip(`Depuis ${name(R.meta.stations[f.legs[0].o])}`, 'gray'),
       favHas('place', r.name) && chip('★ Favori', 'gray')));
 }
 function rtRow(p) {
@@ -182,7 +184,7 @@ function rtRow(p) {
   return h('button', { class: 'item', onclick: () => rtSheet(p) },
     h('div', { class: 'row' }, h('div', { class: 't grow' }, name(p.name)), h('span', { class: 'chip ok' }, `${fmtDur(it.stay)} sur place`)),
     h('div', { class: 's' }, `Aller ${fmtTime(it.out.s)} → ${fmtTime(it.out.e)} · Retour ${fmtTime(it.back.s)} → ${fmtTime(it.back.e)}`),
-    h('div', { class: 'chips' }, chip(ch ? `${ch} corr. au total` : 'Tout en direct', ch ? 'warn' : 'ok'), (it.out.night || it.back.night) && chip('Nuit', 'night'), it.plan === 'rtn' ? chip('Journée sur place · 0 hébergement', 'gray') : it.nights > 0 && chip(`${it.nights} nuit${it.nights > 1 ? 's' : ''} sur place`, 'gray'), it.altFrom && chip('Gare de départ proche', 'gray')));
+    h('div', { class: 'chips' }, chip(ch ? `${ch} corr. au total` : 'Tout en direct', ch ? 'warn' : 'ok'), p.onlyPoss && chip('À vérifier', 'warn'), (it.out.night || it.back.night) && chip('Nuit', 'night'), it.plan === 'rtn' ? chip('Journée sur place · 0 hébergement', 'gray') : it.nights > 0 && chip(`${it.nights} nuit${it.nights > 1 ? 's' : ''} sur place`, 'gray'), it.altFrom && chip('Gare de départ proche', 'gray')));
 }
 const dedupeJ = (list) => list;
 function destSheet(r) {
@@ -238,7 +240,7 @@ function mapView(res) {
 
 // ---------- Trajets (de A à B) ----------
 function viewTrip() {
-  T.date ||= firstDate(); T.from ||= S.settings.home; T.to ||= 'PARIS (intramuros)'; T.t1 ??= S.settings.earliest; T.t2 ??= 780; T.only ??= true; T.maxChanges ??= S.settings.maxChanges;
+  T.date ||= firstDate(); T.from ||= S.settings.home; T.to ||= 'PARIS (intramuros)'; T.t1 ??= S.settings.earliest; T.t2 ??= 780; T.only ??= true; T.poss ??= true; T.maxChanges ??= S.settings.maxChanges;
   const arrive = T.tmode === 'arrive';
   const route = { from: T.from, to: T.to };
   const rtLbl = { rt: 'A/R journée', rt1: 'A/R 1 nuit', rtn: 'Nuit + journée' }[T.rt];
@@ -256,6 +258,7 @@ function viewTrip() {
     h('div', { class: 'seg', style: 'margin-top:8px' }, [['one', 'Aller simple'], ['rt', 'A/R journée'], ['rt1', 'A/R 1 nuit'], ['rtn', 'Nuit + journée']].map(([k, l]) => h('button', { class: (T.rt || 'one') === k ? 'on' : '', onclick: () => { T.rt = k; runTrip(); } }, l))),
     (T.rt || 'one') !== 'one' && T.rt !== 'rtn' && h('div', { class: 'row', style: 'margin-top:6px' }, field('Temps min. sur place', sel(STAY, T.minStay ?? S.settings.minStay, (v) => { T.minStay = +v; runTrip(); }))),
     T.rt === 'rtn' && h('div', { class: 'small muted', style: 'margin:6px 2px' }, 'Départ le soir en train de nuit, journée sur place, retour en train de nuit le soir même, de retour chez toi le lendemain avant 14 h 30. Aucune nuit d’hôtel. La date choisie est celle du départ.'),
+    h('div', { class: 'row', style: 'margin-top:8px' }, h('span', { class: 'small grow' }, 'Inclure les trains possibles (sans place vue ce matin, à vérifier)'), h('input', { type: 'checkbox', class: 'switch', checked: T.poss, onchange: (e) => { T.poss = e.target.checked; runTrip(); } })),
     h('div', { class: 'row', style: 'margin-top:8px' }, h('span', { class: 'small grow' }, `Départ uniquement de ${name(T.from)}`), h('input', { type: 'checkbox', class: 'switch', checked: T.only, onchange: (e) => { T.only = e.target.checked; T.showAlt = false; rerender(); } })),
     h('div', { class: 'card flat' },
       h('div', { class: 'seg' }, [['depart', 'Je pars entre'], ['arrive', 'Je veux arriver entre']].map(([k, l]) => h('button', { class: T.tmode === k ? 'on' : '', onclick: () => { T.tmode = k; if (k === 'arrive' && T.t2 < 300) T.t2 = 780; runTrip(); } }, l))),
@@ -274,10 +277,10 @@ async function runTrip() {
   try {
     const arrive = T.tmode === 'arrive';
     const tpt = isParis(T.from) && T.pt ? T.pt : undefined;
-    const a = { from: T.from, to: T.to, date: T.date, pt: tpt, cfg: ptCfg({ pt: tpt }), maxChanges: T.maxChanges, nearby: S.settings.nearby };
+    const a = { from: T.from, to: T.to, date: T.date, pt: tpt, cfg: ptCfg({ pt: tpt }), maxChanges: T.maxChanges, nearby: S.settings.nearby, poss: T.poss };
     if (arrive) { a.arrFrom = T.a1 ?? Math.max(0, T.t2 - 180); a.arrTo = T.t2; a.depFrom = S.settings.earliest; a.depTo = 1439; } else { a.depFrom = effFrom(T.date, T.t1); a.depTo = T.t2; }
     if (T.rt && T.rt !== 'one') {
-      const rr = await rpc('roundTrips', { from: T.from, to: T.to, date: T.date, pt: tpt, cfg: ptCfg({ pt: tpt }), maxChanges: Math.min(T.maxChanges, 2), depFrom: a.depFrom, depTo: arrive ? 1439 : T.t2, ...rtOpts(T.rt, T.minStay ?? S.settings.minStay) });
+      const rr = await rpc('roundTrips', { from: T.from, to: T.to, date: T.date, pt: tpt, cfg: ptCfg({ pt: tpt }), maxChanges: Math.min(T.maxChanges, 2), depFrom: a.depFrom, depTo: arrive ? 1439 : T.t2, poss: T.poss, ...rtOpts(T.rt, T.minStay ?? S.settings.minStay) });
       if (tok !== T.tok) return; T.rtres = rr; T.res = []; T.next = null; T.loading = false; rerender();
       if (!rr.some((p) => p.items.some((i) => !T.only || !i.altFrom))) { const o = { from: T.from, to: T.to, date: T.date, pt: tpt, cfg: ptCfg({ pt: tpt }), maxChanges: Math.min(T.maxChanges, 2), depFrom: S.settings.earliest, depTo: 1439, only: T.only, ...rtOpts(T.rt, T.minStay ?? S.settings.minStay) }; rpc('nextRt', o).then((n) => { if (tok === T.tok) { T.next = n; rerender(); } }).catch(() => {}); }
       return;
@@ -296,14 +299,15 @@ function tripResults() {
   if (T.err) return h('div', { class: 'card' }, T.err);
   if (T.rt && T.rt !== 'one') {
     const plans = T.rtres || [];
-    const all = plans.flatMap((p) => p.items).sort((x, y) => y.stay - x.stay);
+    const all = plans.flatMap((p) => p.items).sort((x, y) => (y.sure === false ? 0 : 1) - (x.sure === false ? 0 : 1) || y.stay - x.stay);
     const its = T.only && !T.showAlt ? all.filter((i) => !i.altFrom) : all, hid = all.length - its.length;
     if (!its.length) return [h('div', { class: 'empty' }, 'Aucun aller-retour avec places MAX sur tous les tronçons à cette date.'), hid > 0 && seeLink(hid), nextBox()];
     return [h('div', { class: 'small muted', style: 'margin:2px 2px 6px' }, `${name(T.from)} ⇄ ${name(T.to)} · ${fmtDay(T.date)} · ${its.length} option${its.length > 1 ? 's' : ''}`),
-      ...its.slice(0, 12).map((it) => h('div', { class: 'card flat' }, h('div', { class: 'row wrap' }, chip(`${fmtDur(it.stay)} sur place`, 'ok'), chip(`${fmtDur(it.travel)} de train`, 'gray'), (it.out.night || it.back.night) && chip('Nuit', 'night')),
+      ...its.slice(0, 12).map((it) => h('div', { class: 'card flat' }, h('div', { class: 'row wrap' }, chip(`${fmtDur(it.stay)} sur place`, 'ok'), chip(`${fmtDur(it.travel)} de train`, 'gray'), (it.out.night || it.back.night) && chip('Nuit', 'night'), it.sure === false && chip('À vérifier', 'warn')),
         journeyCard(it.out, R.meta, { title: 'Aller' }), journeyCard(it.back, R.meta, { title: 'Retour' }))), hid > 0 && seeLink(hid), sourceNote()];
   }
-  let js = T.res || [];
+  const allJs = T.res || [];
+  let js = allJs.filter((j) => j.sure !== false);
   const isAlt = (j) => j.altFrom || j.altTo;
   const hideAlt = T.only && !T.showAlt, hiddenN = hideAlt ? js.filter(isAlt).length : 0;
   if (hideAlt) js = js.filter((j) => !isAlt(j));
@@ -311,11 +315,17 @@ function tripResults() {
   const exact = js.filter((j) => j.delta === 0 && !isAlt(j)).sort(cmp), alt = js.filter((j) => j.delta === 0 && isAlt(j)).sort(cmp), near = js.filter((j) => j.delta > 0).sort((a, b) => a.delta - b.delta || a.s - b.s);
   const draft = { from: T.from, to: T.to, mode: 'date', date: T.date, timeMode: T.tmode, from1: T.t1, from2: T.t2, to1: T.a1 ?? Math.max(0, T.t2 - 180), to2: T.t2, maxChanges: T.maxChanges, alts: true };
   const out = [];
+  // trains « possibles » : ils circulent mais aucune place MAX n'y était ouverte ce matin ; SNCF en ouvre toute la journée
+  const possAll = allJs.filter((j) => j.sure === false && j.delta === 0 && !isAlt(j)).sort(cmp);
+  const possBlock = () => (possAll.length ? [h('h2', {}, `Trains possibles dans ton créneau · ${possAll.length}`),
+    h('div', { class: 'banner' }, h('span', {}, 'Aucune place MAX vue ce matin sur ces trains, mais SNCF en ouvre toute la journée, y compris les OUIGO. '), h('a', { href: PLANNER, target: '_blank', rel: 'noopener' }, 'Vérifier dans le Max Planner')),
+    ...possAll.slice(0, 15).map((j) => journeyCard(j, R.meta, { dim: true }))] : []);
   out.push(h('div', { class: 'row', style: 'margin:2px 0 4px' }, h('span', { class: 'small muted grow' }, `${name(T.from)} → ${name(T.to)} · ${fmtDay(T.date)}`), alertBtn(draft)));
-  if (!js.length && hiddenN) { out.push(h('div', { class: 'empty' }, `Aucune place MAX au départ de ${name(T.from)} sur ce créneau.`), seeLink(hiddenN), nextBox()); return out; }
-  if (!js.length) { out.push(h('div', { class: 'empty' }, 'Aucune place MAX, même avec correspondances, gares proches et ±' + fmtDur(S.settings.nearby) + '. Crée une alerte pour être prévenu dès qu’une place s’ouvre.'), nextBox()); return out; }
+  if (!js.length && hiddenN) { out.push(h('div', { class: 'empty' }, `Aucune place MAX vue ce matin au départ de ${name(T.from)} sur ce créneau.`), ...possBlock(), seeLink(hiddenN), nextBox()); return out; }
+  if (!js.length) { out.push(h('div', { class: 'empty' }, 'Aucune place MAX vue ce matin, même avec correspondances, gares proches et ±' + fmtDur(S.settings.nearby) + '.' + (possAll.length ? '' : ' Crée une alerte pour être prévenu dès qu’une place s’ouvre.')), ...possBlock(), nextBox()); return out; }
   if (exact.length) out.push(h('h2', {}, `Dans ton créneau · ${exact.length}`), ...exact.slice(0, 25).map((j) => journeyCard(j, R.meta)));
   else out.push(h('div', { class: 'banner warn' }, 'Rien dans ton créneau exact.'), nextBox());
+  out.push(...possBlock());
   if (hiddenN && exact.length) out.push(seeLink(hiddenN));
   if (alt.length) out.push(h('h2', {}, `Depuis / vers une gare proche · ${alt.length}`), ...alt.slice(0, 12).map((j) => journeyCard(j, R.meta)));
   if (near.length) out.push(h('h2', {}, `Alternatives proches (± ${fmtDur(S.settings.nearby)}) · ${near.length}`), ...near.slice(0, 12).map((j) => journeyCard(j, R.meta, { dim: true })));

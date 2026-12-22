@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { Network, destinations, journeys, roundTrips, evalAlert, search, DAY } from '../js/engine.js';
+import { Network, destinations, journeys, roundTrips, evalAlert, search, searchT, DAY } from '../js/engine.js';
 import { answer } from '../js/chat.js';
 import { encryptJSON, decryptJSON } from '../js/crypto.js';
 import { COORDS, parisTransfer } from '../js/stations.js';
 
-const net = new Network(JSON.parse(readFileSync(new URL('../data/max.json', import.meta.url), 'utf8')));
+// Jeu de données figé (format v1) pour des tests reproductibles ; les tests « possibles » utilisent le vrai snapshot v2.
+const net = new Network(JSON.parse(readFileSync(new URL('./fixture-max-v1.json', import.meta.url), 'utf8')));
+const net2 = new Network(JSON.parse(readFileSync(new URL('../data/max.json', import.meta.url), 'utf8')));
 const di = net.dates.indexOf('2026-12-04') >= 0 ? net.dates.indexOf('2026-12-04') : 8;
 
 test('toutes les gares du jeu de données ont des coordonnées', () => {
@@ -133,4 +135,30 @@ test('départ Paris : une gare précise ne montre que ses trains', () => {
   const gn = destinations(net, { cfg: { useAlts: false }, from: 'PARIS (intramuros)', pt: 'GN', di, depFrom: 240, depTo: 1439, maxChanges: 0 });
   assert.ok(gn.length > 0 && gn.length < all.length);
   for (const d of gn) for (const j of d.journeys) assert.equal(j.legs[0].ptO, 'GN');
+});
+
+test('v2 : trains « possibles » = circulent sans place MAX vue ce matin ; les trajets sûrs restent identiques', () => {
+  assert.ok(net2.possible);
+  const di2 = net2.dayIndex('2027-01-08');
+  const base = { from: 'NANTES', to: 'PARIS (intramuros)', di: di2, nearby: 0, maxChanges: 0, cfg: { useAlts: false } };
+  const sure = journeys(net2, base), all = journeys(net2, { ...base, poss: true });
+  assert.ok(all.length > sure.length + 5, 'il doit y avoir beaucoup de trains possibles en plus');
+  assert.ok(sure.every((j) => j.sure));
+  const keys = new Set(all.filter((j) => j.sure).map((j) => j.legs.map((l) => l.no).join()));
+  for (const j of sure) assert.ok(keys.has(j.legs.map((l) => l.no).join()), 'un trajet sûr ne disparaît pas quand on ajoute les possibles');
+  // trains cités par le Planner SNCF (22/12 à 18h) pour le 08/01 : 8860 (05h08), 8888 (20h09), 8826 (21h00)
+  const nos = new Set(all.flatMap((j) => j.legs.map((l) => l.no)));
+  for (const n of ['8860', '8888', '8826']) assert.ok(nos.has(n), `train ${n} attendu parmi les possibles`);
+  assert.ok(all.filter((j) => !j.sure).every((j) => j.legs.some((l) => !l.sure)));
+});
+test('v2 : jamais de car ni d’Intercités sans réservation parmi les possibles', () => {
+  for (const a of net2.fromAll) for (const l of a) assert.ok(!['AUTOCAR SNCF', 'IC SRO'].includes(l.ax) || l.sure);
+});
+test('v2 : destinations avec possibles — les destinations sûres passent d’abord', () => {
+  const di2 = net2.dayIndex('2027-01-08');
+  const ds = destinations(net2, { from: 'NANTES', di: di2, poss: true, cfg: {} });
+  assert.ok(ds.length > 20);
+  const i = ds.findIndex((d) => d.onlyPoss);
+  assert.ok(i < 0 || ds.slice(i).every((d) => d.onlyPoss), 'sûres d’abord');
+  assert.ok(destinations(net2, { from: 'NANTES', di: di2, cfg: {} }).every((d) => !d.onlyPoss));
 });

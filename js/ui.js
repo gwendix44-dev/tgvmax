@@ -95,6 +95,7 @@ export function journeyCard(j, meta, { dim = false, actions = [], title = '' } =
     h('span', { class: 'muted small' }, fmtDur(j.dur)),
     h('span', { class: 'chip ' + (j.changes ? 'warn' : 'ok') }, j.changes ? `${j.changes} corr.` : 'Direct'),
     j.night && moon(),
+    j.sure === false && h('span', { class: 'chip warn' }, 'À vérifier'),
     j.delta > 0 && h('span', { class: 'chip warn' }, `${fmtDur(j.delta)} d’écart`));
   const body = [];
   j.legs.forEach((l, i) => {
@@ -112,7 +113,7 @@ export function journeyCard(j, meta, { dim = false, actions = [], title = '' } =
     body.push(h('div', { class: 'leg' },
       h('span', { class: 'tm' }, fmtTime(l.s), dayOf(l.s) > 0 && h('sup', { class: 'muted' }, `+${dayOf(l.s)}`)), h('span', { class: 'st' }, stName(nm(l.o), l.ptO)),
       h('span', { class: 'tm muted' }, fmtTime(l.e), dayOf(l.e) > 0 && h('sup', {}, `+${dayOf(l.e)}`)), h('span', { class: 'st' }, stName(nm(l.d), l.ptD)),
-      h('span', { class: 'meta' }, h('span', {}, `${AXE[l.ax] || l.ax} · train ${l.no}`), h('span', { class: 'chip ok' }, 'Place MAX ✓'), l.night && moon(), sameAsPrev && h('span', { class: 'chip gray' }, 'même train'))));
+      h('span', { class: 'meta' }, h('span', {}, `${AXE[l.ax] || l.ax} · train ${l.no}`), (l.sure === false ? h('span', { class: 'chip warn' }, 'Place non vue ce matin') : h('span', { class: 'chip ok' }, 'Place MAX ✓')), l.night && moon(), sameAsPrev && h('span', { class: 'chip gray' }, 'même train'))));
   });
   const notes = [];
   if (j.altFrom) notes.push(`Départ depuis ${pretty(nm(j.legs[0].o))} : prévoir ≈ ${fmtDur(j.altFrom.min)} depuis ${pretty(j.altFrom.main)} (${j.altFrom.how}, hors MAX, estimation).`);

@@ -240,7 +240,11 @@ function viewTrip() {
   T.date ||= firstDate(); T.from ||= S.settings.home; T.to ||= 'PARIS (intramuros)'; T.t1 ??= S.settings.earliest; T.t2 ??= 780; T.only ??= true; T.maxChanges ??= S.settings.maxChanges;
   const arrive = T.tmode === 'arrive';
   const route = { from: T.from, to: T.to };
-  const el = h('div', {},
+  const rtLbl = { rt: 'A/R journée', rt1: 'A/R 1 nuit', rtn: 'Nuit + journée' }[T.rt];
+  const bar = h('button', { class: 'item', style: 'margin:4px 0 8px', onclick: () => { T.fold = !T.fold; rerender(); }, 'aria-expanded': String(!T.fold) },
+    h('div', { class: 'row' }, h('div', { class: 't grow' }, T.fold ? 'Filtres' : 'Replier les filtres'), h('span', { class: 'muted' }, T.fold ? '▾ Ouvrir' : '▴ Replier')),
+    T.fold && h('div', { class: 's' }, `${fromLabel(T.from, T.pt)} → ${name(T.to)} · ${rtLbl ? rtLbl + ' · ' : ''}${fmtShort(T.date)} · ${arrive ? 'arrivée ' + fmtTime(T.a1 ?? Math.max(0, T.t2 - 180)) : 'départ ' + fmtTime(T.t1)}–${fmtTime(T.t2)}`));
+  const ctl = [
     h('div', { class: 'row' }, h('div', { class: 'grow' }, picker('Départ', fromLabel(T.from, T.pt), () => pickFrom(T.from, (s, pt) => { T.from = s; T.pt = pt || ''; runTrip(); }, T.pt))),
       h('button', { class: 'btn', onclick: () => { [T.from, T.to] = [T.to, T.from]; T.pt = ''; runTrip(); }, 'aria-label': 'Inverser' }, icon('swap')),
       h('div', { class: 'grow' }, picker('Arrivée', name(T.to), () => pickAny(T.to, (s) => { T.to = s; runTrip(); }, 'Gare d’arrivée')))),
@@ -254,6 +258,8 @@ function viewTrip() {
       h('div', { class: 'seg' }, [['depart', 'Je pars entre'], ['arrive', 'Je veux arriver entre']].map(([k, l]) => h('button', { class: T.tmode === k ? 'on' : '', onclick: () => { T.tmode = k; if (k === 'arrive' && T.t2 < 300) T.t2 = 780; runTrip(); } }, l))),
       h('div', { class: 'row wrap', style: 'margin-top:10px' }, field(arrive ? 'Pas avant' : 'Départ dès', timeIn(arrive ? (T.a1 ?? Math.max(0, T.t2 - 180)) : T.t1, (v) => { if (arrive) T.a1 = v; else T.t1 = v; runTrip(); })),
         field(arrive ? 'Au plus tard' : 'Départ avant', timeIn(T.t2, (v) => { T.t2 = v; if (arrive) T.a1 = null; runTrip(); })), field('Correspondances', sel(chgOpts, T.maxChanges, (v) => { T.maxChanges = +v; runTrip(); })))),
+  ];
+  const el = h('div', {}, bar, ...(T.fold ? [] : ctl),
     h('div', { class: 'row', style: 'margin:6px 0' }, h('div', { class: 'seg grow' }, [['time', 'Par heure'], ['dur', 'Plus rapide'], ['chg', 'Moins de corr.']].map(([k, l]) => h('button', { class: T.sort === k ? 'on' : '', onclick: () => { T.sort = k; rerender(); } }, l))),
       h('button', { class: 'btn', onclick: () => { toggleFav('route', route); rerender(); }, 'aria-label': 'Favori' }, favHas('route', route) ? '★' : '☆')),
     tripResults());

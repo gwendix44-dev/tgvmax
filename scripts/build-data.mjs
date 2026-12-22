@@ -23,13 +23,14 @@ else {
 }
 if (!Array.isArray(raw) || raw.length < 1000) throw new Error(`Jeu de données suspect (${raw?.length} lignes) : abandon`);
 
-// Trains « possibles » (sans place MAX ce matin) : on ne garde que ceux qui peuvent réellement ouvrir des places MAX,
-// soit une relation (origine → destination) où une place MAX est apparue au moins un jour de la période ; jamais les cars ni les Intercités sans réservation.
+// Trains « possibles » (sans place MAX ce matin) : on garde tous les TGV INOUI et Intercités à réservation (SNCF peut y ouvrir des places
+// jusqu'au départ, y compris sur une relation sans aucune place ce matin, ex. Paris → Dunkerque). On écarte les cars, les Intercités sans réservation
+// et les trains internationaux, sauf relation où une place MAX est apparue au moins un jour (Luxembourg, etc.).
 const hasFlag0 = raw.some((r) => r.od_happy_card !== undefined);
 if (hasFlag0) {
   const okPair = new Set(raw.filter((r) => r.od_happy_card === 'OUI').map((r) => `${r.origine}>${r.destination}`));
   const NOT_MAX = new Set(['AUTOCAR SNCF', 'IC SRO']);
-  raw = raw.filter((r) => r.od_happy_card === 'OUI' || (okPair.has(`${r.origine}>${r.destination}`) && !NOT_MAX.has(r.axe)));
+  raw = raw.filter((r) => r.od_happy_card === 'OUI' || (!NOT_MAX.has(r.axe) && (r.axe !== 'INTERNATIONAL' || okPair.has(`${r.origine}>${r.destination}`))));
 }
 const dates = [...new Set(raw.map((r) => r.date))].sort();
 const dIdx = new Map(dates.map((d, i) => [d, i]));

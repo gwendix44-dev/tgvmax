@@ -162,3 +162,28 @@ test('v2 : destinations avec possibles — les destinations sûres passent d’a
   assert.ok(i < 0 || ds.slice(i).every((d) => d.onlyPoss), 'sûres d’abord');
   assert.ok(destinations(net2, { from: 'NANTES', di: di2, cfg: {} }).every((d) => !d.onlyPoss));
 });
+
+test('v2 : toutes les liaisons — chaque train direct du jeu de données est retrouvé (Paris → Dunkerque, Bordeaux → Biarritz…)', () => {
+  const di2 = net2.dayIndex('2027-01-05');
+  let expected = 0, found = 0;
+  for (let o = 0; o < net2.stations.length; o++) {
+    const legs = net2.fromAll[o].filter((l) => l.di === di2 && (l.s % DAY) >= 240 && net2.cl[l.d] !== net2.cl[o]);
+    if (!legs.length) continue;
+    const ds = destinations(net2, { from: net2.stations[o], di: di2, poss: true, cfg: { useAlts: false }, depFrom: 240, depTo: 1439, maxChanges: 0 });
+    const have = new Set(ds.flatMap((d) => d.journeys.map((j) => `${j.legs[0].o}>${j.legs[0].d}@${j.legs[0].s}`)));
+    for (const l of legs) { expected++; if (have.has(`${l.o}>${l.d}@${l.s}`)) found++; }
+  }
+  assert.ok(expected > 1000);
+  assert.equal(found, expected);
+  assert.ok(net2.id('DUNKERQUE') !== undefined && net2.fromAll[net2.id('PARIS (intramuros)')].some((l) => l.d === net2.id('DUNKERQUE')), 'Paris → Dunkerque présent');
+});
+test('v2 : tous les trajets (0 à 2 correspondances) sont cohérents — gares liées, aucune boucle, pas de tronçon dans la même ville', () => {
+  for (const day of [5, 13]) for (const from of ['NANTES', 'LILLE (intramuros)', 'PARIS (intramuros)', 'BORDEAUX ST JEAN', 'MARSEILLE ST CHARLES']) {
+    const ds = destinations(net2, { from, di: day, poss: true, cfg: { useAlts: false }, maxChanges: 2 });
+    for (const d of ds) for (const j of d.journeys) {
+      const L = j.legs; const cities = L.map((l) => net2.cl[l.o]); cities.push(net2.cl[L.at(-1).d]);
+      assert.equal(new Set(cities).size, cities.length, 'boucle');
+      L.forEach((l, i) => { const p = L[i - 1]; assert.ok(net2.hasRow(l.di, l.ti, l.o, l.d, true)); if (p) assert.ok(p.d === l.o || net2.cl[p.d] === net2.cl[l.o], 'changement de gare hors pôle'); });
+    }
+  }
+});

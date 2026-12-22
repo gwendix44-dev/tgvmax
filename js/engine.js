@@ -101,6 +101,7 @@ export function search(net, o) {
       if (opt.sameDay && leg.e >= base + DAY) return;
       if (leg.e - start.s > opt.maxDur) return;
       if (opt.origins.includes(leg.d)) return; // ne repasse pas par une gare de départ (ex. Angers → Nantes)
+      if (net.cl[leg.d] === net.cl[leg.o] && !(prefix.length && prefix[prefix.length - 1].ti === leg.ti && prefix[prefix.length - 1].di === leg.di)) return; // pas de tronçon qui reste dans la même ville (ex. Paris → Massy TGV)
       if (prefix.some((l) => net.cl[l.o] === net.cl[leg.d])) return; // pas de détour pour revenir dans une ville déjà visitée
       if (prefix.length) {
         let j = prefix.length - 1;

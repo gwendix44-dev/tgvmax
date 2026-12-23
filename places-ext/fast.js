@@ -292,28 +292,33 @@
       for (const c of Object.keys(conf)) byCoach[c] = { est: conf[c], conf: conf[c], seats: (seatsByCoach.get(c) || []).length };
       return { total: result.free.length, low: result.free.length, high: result.free.length, byCoach, exact: true, note: 'Plan officiel' + (result.free.length > nMap ? ' + places hors plan' : '') };
     }
-    const dens = {};
+    // Chaque simulation « à côté d'un proche » vise une place encore inconnue : SNCF rend la place visée
+    // si elle est libre. La part de places visées rendues telles quelles estime la proportion de places
+    // libres parmi celles qu'on n'a pas encore trouvées (calibré sur des plans 1re : écart moyen ~10 %).
+    const hit = {}, tried = {};
     for (const s of samples) {
       if (s.heldNear) continue;
-      const tr = s.target.rank, gr = String(s.got.coach) === s.target.coach ? (seatsByCoach.get(s.target.coach) || []).indexOf(+s.got.num) : -1;
-      const d = gr < 0 ? 30 : Math.max(1, Math.abs(gr - tr));
-      (dens[s.target.coach] = dens[s.target.coach] || []).push(d);
+      const c = s.target.coach;
+      tried[c] = (tried[c] || 0) + 1;
+      if (String(s.got.coach) === c && String(+s.got.num) === String(+s.target.num)) hit[c] = (hit[c] || 0) + 1;
     }
-    // Modèle : en partant de la place visée, SNCF parcourt les places voisines des deux côtés jusqu'à une libre.
-    // Avec une proportion f de places libres, l'écart moyen d vérifie f ≈ 1 / (2d − 1).
-    const pOf = (l) => Math.min(1, l.length / l.reduce((a, d) => a + (2 * d - 1), 0));
-    const ps = Object.values(dens).map(pOf);
-    const pAvg = ps.length ? ps.reduce((a, b) => a + b, 0) / ps.length : null;
+    const m = Object.values(tried).reduce((a, b) => a + b, 0), z = Object.values(hit).reduce((a, b) => a + b, 0);
+    const pool = m ? z / m : null, A = 2;
+    let v = 0;
     for (const [c, nums] of seatsByCoach) {
-      const n = nums.length, cf = conf[c] || 0;
-      const p = dens[c] ? pOf(dens[c]) : pAvg;
-      const est = p == null ? cf : Math.max(cf, Math.min(n, Math.round(p * n)));
-      byCoach[c] = { est, conf: cf, seats: n, sampled: (dens[c] || []).length };
-      total += est; known += cf;
+      const n = nums.length, cf = Math.min(n, conf[c] || 0), nc = tried[c] || 0;
+      let est = cf;
+      if (pool != null) {
+        const pc = ((hit[c] || 0) + A * pool) / (nc + A), u = n - cf;
+        est = Math.round(cf + pc * u);
+        v += (u * u * pc * (1 - pc)) / (nc + A + 1);
+      }
+      byCoach[c] = { est, conf: conf[c] || 0, seats: n, sampled: nc };
+      total += est; known += conf[c] || 0;
     }
     for (const c of Object.keys(conf)) if (!byCoach[c]) { byCoach[c] = { est: conf[c], conf: conf[c], seats: 0, sampled: 0 }; total += conf[c]; known += conf[c]; }
-    const spread = Math.round(Math.max(3, total * 0.25));
-    return { total, low: Math.max(known, total - spread), high: total + spread, byCoach, exact: false, note: samples.length ? 'Estimation à partir de ' + samples.length + ' simulations ciblées' : 'Pas assez de simulations ciblées pour estimer' };
+    const spread = pool == null ? 0 : Math.round(1.64 * Math.sqrt(v) + 0.1 * total);
+    return { total, low: Math.max(known, total - spread), high: total + Math.max(spread, pool == null ? 0 : 3), byCoach, exact: false, note: m ? 'Estimation à partir de ' + m + ' simulations ciblées' : 'Pas assez de simulations ciblées pour estimer' };
   }
 
   P.fast = fast; P.trains = trains; P.places = places; P.searchAt = search;

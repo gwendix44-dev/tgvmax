@@ -491,6 +491,9 @@
       const e = scan.est;
       if (!e) return '';
       const conf = (scan.free || []).length;
+      if (!e.exact && e.high <= e.low) {
+        return '<section class="plr-est"><div class="plr-big">' + conf + '</div><div class="plr-it"><b>places libres au moins</b><small>' + esc('Confirmées par ' + ((scan.stats && scan.stats.sims) || '?') + ' simulations · ce train ne permet pas d\'estimer le total') + '</small></div></section>';
+      }
       return '<section class="plr-est"><div class="plr-big">' + (e.exact ? '' : '≈ ') + e.total + '</div><div class="plr-it"><b>' + (e.exact ? 'places libres' : 'places libres estimées') + (e.exact ? '' : ' <em>(' + e.low + ' à ' + e.high + ')</em>') + '</b><small>' +
         esc(e.exact ? e.note : conf + ' confirmées par ' + ((scan.stats && scan.stats.sims) || '?') + ' simulations · ' + e.note.toLowerCase()) + '</small></div></section>';
     }

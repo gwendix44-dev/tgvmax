@@ -61,3 +61,17 @@ test('plan type de secours quand SNCF ne fournit pas de plan', () => {
   assert.equal(l[0].deck, 'Salle basse');
   assert.match(PLR.guessMaterial(scan).id, /oceane/);
 });
+
+test('couloir en zigzag (Intercités) : carré reconnu sur le couloir local', () => {
+  // Colonnes 0-5 : couloir rangée 1. Colonnes 8-12 : couloir rangée 2 (comme la voiture 4 de l'Intercités 5971).
+  const c = [];
+  for (let k = 0; k < 6; k++) c.push('1,' + k + ',1,1,HALLWAY,E,,,,,');
+  c.push('0,2,1,1,SEAT,E,12,1,W,R,', '2,2,1,1,SEAT,E,15,1,A,R,', '3,2,1,1,SEAT,E,16,1,W,R,', '2,3,1,1,TABLE,E,,,,,', '3,3,1,1,TABLE,E,,,,,', '2,4,1,1,SEAT,W,17,1,A,R,', '3,4,1,1,SEAT,W,18,1,W,R,');
+  for (let k = 8; k < 13; k++) c.push('2,' + k + ',1,1,HALLWAY,E,,,,,');
+  c.push('0,9,1,1,SEAT,E,42,1,W,R,', '1,9,1,1,SEAT,E,41,1,A,R,', '0,10,1,1,TABLE,E,,,,,', '1,10,1,1,TABLE,E,,,,,', '0,11,1,1,SEAT,W,44,1,W,R,', '1,11,1,1,SEAT,W,43,1,A,R,', '3,9,1,1,SEAT,E,46,1,W,R,');
+  const seats = PLR.analyzeDeck({ t: 'B', R: 4, C: 13, cells: c.join(';') });
+  const g = Object.fromEntries(seats.map((s) => [s.num, s.group]));
+  assert.equal(g['41'], 'carré'); assert.equal(g['42'], 'carré'); assert.equal(g['43'], 'carré'); assert.equal(g['44'], 'carré');
+  assert.equal(g['15'], 'carré'); assert.equal(g['18'], 'carré');
+  assert.match(g['46'], /isolé/); assert.match(g['12'], /isolé/);
+});

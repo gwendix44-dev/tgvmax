@@ -425,7 +425,7 @@
     const freeSet = new Set((scan.free || []).map((f) => String(f.coach) + '|' + normNum(f.num)));
     const coaches = (layout && layout.coaches) || [];
     const countFree = (co) => (scan.free || []).filter((f) => String(f.coach) === String(co.n)).length;
-    let cur = (coaches.find((c) => c.decks.length && countFree(c) > 0) || coaches.find((c) => c.decks.length && String(c.cls) === String(scan.cls)) || coaches.find((c) => c.decks.length) || {}).n;
+    let cur = (coaches.find((c) => c.decks.length && countFree(c) > 0) || coaches.find((c) => c.nomap && countFree(c) > 0) || coaches.find((c) => c.decks.length && String(c.cls) === String(scan.cls)) || coaches.find((c) => c.decks.length) || {}).n;
     let filters = new Set(), selKey = null, mode3d = false;
     let h3 = null, v3 = { stacked: false, allNums: false };
 

@@ -266,6 +266,8 @@
     }
   }
   PL.scan = scan; PL.compactLayout = compactLayout; PL.cleanup = cleanupPending;
+  // Accès pour les essais automatiques (aucun effet sur l'interface).
+  PL.t = { api, searchWith, getLayout, simulate, removeFromCart, pendingGet, pendingSet, proposals, offerFor, segsOf, hasMap, trainNo, isDirect, choiceCodes, buildPlan };
 
   /* ---------- 3. Interface (bouton flottant + panneau) ---------- */
   let host, shadow, fab, panel, body, state = { view: 'list', sel: null, last: null };

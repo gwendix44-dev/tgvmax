@@ -186,8 +186,12 @@
         try {
           const items = await book(s.itId, offer, job.sel, pax);
           const got = harvest(items, mine, job.src, job.target);
-          noteHeld(got);
-          heldSeats += got.length - pax;
+          if (q.release) {
+            const ids = items.filter((it) => mine.has(it.id)).map((it) => it.id);
+            await Promise.all(ids.map((id) => t.api('DELETE', '/bff/api/v1/carts/travels/' + id, null).catch(() => null)));
+            t.pendingSet(t.pendingGet().filter((x) => !ids.includes(x)));
+            heldSeats -= pax;
+          } else { noteHeld(got); heldSeats += got.length - pax; }
           fails = 0;
           say((fromMap ? 'Places hors plan' : 'Places libres trouvées') + ' : ' + (result.free.length - nMap) + ' · ' + sims + ' simulations');
         } catch (e) {
@@ -208,17 +212,29 @@
     const pickTarget = () => { while (ti < targets.length) { const tg = targets[ti++]; if (!freeKeys.has(key(tg.coach, tg.num)) || fromMap) return { sel: { selectedCloseToPlacementMode: { coachNumber: tg.coach, seatNumber: tg.num } }, src: 'probe', target: tg }; } return null; };
     const pool = prefPool.slice();
     let pi = 0;
-    const pickPref = (paxTag) => () => { if (!pool.length) return null; const c = pool[pi++ % pool.length]; return { sel: { selectedPreferencesPlacementMode: { berthLevelChoices: [], placementChoices: [c], facingForward: false } }, src: fromMap ? 'extra' : 'probe', onRefuse: () => { const i = pool.indexOf(c); if (i >= 0 && paxTag === 1) pool.splice(i, 1); } }; };
+    const pickPref = (paxTag) => () => { if (!pool.length || (q.release && pi >= pool.length)) return null; const c = pool[pi++ % pool.length]; return { sel: { selectedPreferencesPlacementMode: { berthLevelChoices: [], placementChoices: [c], facingForward: false } }, src: fromMap ? 'extra' : 'probe', onRefuse: () => { const i = pool.indexOf(c); if (i >= 0 && paxTag === 1) pool.splice(i, 1); } }; };
     const pickNone = (() => { let used = false; return () => (used ? null : (used = true, { sel: { selectedPreferencesPlacementMode: { berthLevelChoices: [], placementChoices: [], facingForward: false } }, src: fromMap ? 'extra' : 'probe' })); })();
     const pickSquare = (() => { let n = 0; return () => (codes.seats.includes('CLUB_QUATRE') && n++ < 3 ? { sel: { selectedPreferencesPlacementMode: { berthLevelChoices: [], placementChoices: ['CLUB_QUATRE'], facingForward: false } }, src: fromMap ? 'extra' : 'probe' } : null); })();
 
     say(fromMap ? 'Plan lu : ' + nMap + ' places. Recherche des places hors plan…' : 'Simulations en cours…');
     const jobs = [];
-    if (!fromMap) jobs.push(worker('none', 1, pickNone));
-    if (closeTo && targets.length && !fromMap) { jobs.push(worker('close', 1, pickTarget), worker('close', 1, pickTarget), worker('close', 1, pickTarget)); }
-    jobs.push(worker('pref', 4, pickPref(4)));
-    if (!fromMap) jobs.push(worker('pref', 1, pickPref(1)), worker('square', 4, pickSquare));
-    else jobs.push(worker('pref', 4, pickPref(4)), worker('pref', 9, pickPref(9)));
+    if (q.release) {          // mode léger : 2 voyageurs à la fois au plus, une quinzaine de simulations
+      let n = 0; const cap = q.maxSims || 14;
+      const lim = (f) => () => (n++ < cap ? f() : null);
+      if (!fromMap) jobs.push(worker('none', 1, lim(pickNone)));
+      if (closeTo && targets.length && !fromMap) jobs.push(worker('close', 1, lim(pickTarget)));
+      else jobs.push(worker('pref', fromMap ? 4 : 1, lim(pickPref(fromMap ? 4 : 1))));
+      await Promise.all(jobs);
+      jobs.length = 0;
+    }
+    if (q.release) { /* fait */ }
+    else if (!fromMap) jobs.push(worker('none', 1, pickNone));
+    if (!q.release) {
+      if (closeTo && targets.length && !fromMap) { jobs.push(worker('close', 1, pickTarget), worker('close', 1, pickTarget), worker('close', 1, pickTarget)); }
+      jobs.push(worker('pref', 4, pickPref(4)));
+      if (!fromMap) jobs.push(worker('pref', 1, pickPref(1)), worker('square', 4, pickSquare));
+      else jobs.push(worker('pref', 4, pickPref(4)), worker('pref', 9, pickPref(9)));
+    }
     await Promise.all(jobs);
 
     // Retrait de toutes les simulations, en parallèle

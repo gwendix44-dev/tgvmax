@@ -178,7 +178,7 @@
       if (!(await fresh())) return;
       const mine = new Set();
       let fails = 0, retry = null;
-      while (room(pax) && fails < 3) {
+      while (room(pax) && fails < (q.release ? 6 : 3)) {
         const job = retry || pick();
         retry = null;
         if (!job) return;
@@ -198,7 +198,7 @@
           heldSeats -= pax;
           if (/robot/i.test(e.message)) { stop = true; result.notes.push(e.message); return; }
           refused++; errs[e.message.slice(0, 70)] = (errs[e.message.slice(0, 70)] || 0) + 1;
-          if (/derni[eè]res places/i.test(e.message) && !job.retried && refresh < 6 && room(pax)) {
+          if (!q.release && /derni[eè]res places/i.test(e.message) && !job.retried && refresh < 6 && room(pax)) {
             refresh++;
             if (await fresh()) { job.retried = true; retry = job; continue; }
             return;
@@ -218,12 +218,19 @@
 
     say(fromMap ? 'Plan lu : ' + nMap + ' places. Recherche des places hors plan…' : 'Simulations en cours…');
     const jobs = [];
-    if (q.release) {          // mode léger : 2 voyageurs à la fois au plus, une quinzaine de simulations
-      let n = 0; const cap = q.maxSims || 14;
-      const lim = (f) => () => (n++ < cap ? f() : null);
-      if (!fromMap) jobs.push(worker('none', 1, lim(pickNone)));
-      if (closeTo && targets.length && !fromMap) jobs.push(worker('close', 1, lim(pickTarget)));
-      else jobs.push(worker('pref', fromMap ? 4 : 1, lim(pickPref(fromMap ? 4 : 1))));
+    if (q.release) {
+      // Mode léger : chaque simulation est retirée aussitôt (8 places bloquées au plus, quelques secondes).
+      // SNCF attribue les places de façon déterministe : on rejoue d'abord les demandes les plus courantes
+      // (1, 2 et 4 voyageurs, sans préférence puis par côté et par salle), puis on vise chaque zone « à côté d'un proche ».
+      const pref = (c) => ({ sel: { selectedPreferencesPlacementMode: { berthLevelChoices: [], placementChoices: c, facingForward: false } }, src: fromMap ? 'extra' : 'probe' });
+      const queue = (list) => { let k = 0; return () => (k < list.length ? list[k++] : null); };
+      const base = [[]].concat(prefPool.map((c) => [c]));
+      const four = [[]].concat(codes.seats.includes('CLUB_QUATRE') ? [['CLUB_QUATRE']] : []).concat(prefPool.filter((c) => c === 'BAS' || c === 'HAUT').map((c) => [c]));
+      const first = queue(base.map(pref));
+      jobs.push(worker('p1', 1, () => first() || (closeTo && !fromMap ? pickTarget() : null)));
+      jobs.push(worker('p2', 2, queue(base.map(pref))));
+      jobs.push(worker('p4', 4, queue(four.map(pref))));
+      if (closeTo && targets.length && !fromMap) jobs.push(worker('close', 1, pickTarget));
       await Promise.all(jobs);
       jobs.length = 0;
     }

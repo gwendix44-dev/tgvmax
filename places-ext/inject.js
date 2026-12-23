@@ -192,6 +192,36 @@
     if (d) { sc.forwardManual = d; sc.forwardSaved = true; }
   }
 
+  async function runPlan(plan, c) {
+    const { result, itId, travelId, number, opts, held, progress } = c;
+    const seen = new Set();
+    let probeOffer = c.off, curPax = 1;
+    for (let i = 0; i < plan.length; i++) {
+      const st = plan[i];
+      if (held.length + st.pax > MAX_HELD) break;
+      if (st.pax !== curPax) {
+        progress((c.label || 'Recherche') + ' pour ' + st.pax + ' voyageurs' + (st.choices.includes('CLUB_QUATRE') ? ' (carré)' : '') + '…');
+        const s4 = await searchWith(st.pax);
+        const p4 = proposals(s4.resp).find((x) => x.travelId === travelId);
+        probeOffer = p4 && offerFor(p4, opts.cls);
+        curPax = probeOffer ? st.pax : -1;
+        if (!probeOffer) { result.notes.push('Pas de ' + st.pax + ' places libres ensemble.'); continue; }
+      }
+      progress('Simulation ' + (i + 1) + '/' + plan.length + ' (' + (st.pax > 1 ? st.pax + ' voyageurs, ' : '') + (st.choices.join(' + ') || 'indifférent').toLowerCase() + (st.ff ? ', sens de la marche' : '') + ')…');
+      try {
+        const r = await simulate(itId, probeOffer, st.choices, st.ff, number, seen);
+        held.push(...r.ids);
+        pendingSet(pendingGet().concat(r.ids));
+        for (const s of r.seats) if (!result.free.some((f) => f.coach === s.coach && normN(f.num) === normN(s.num))) result.free.push(Object.assign({ src: c.src }, s));
+      } catch (e) {
+        if (c.src === 'probe') result.notes.push('Simulation ' + (i + 1) + ' refusée : ' + e.message);
+        break;
+      }
+      await sleep(PAUSE_MS);
+    }
+  }
+  const normN = (n) => String(n).replace(/^0+/, '');
+
   async function scan(travelId, opts, progress) {
     if (!PL.search) throw new Error('Fais d\'abord une recherche de trajet sur SNCF Connect.');
     if (PL.blocked && Date.now() - PL.blocked < 5 * 60000) throw new Error('SNCF a demandé une vérification anti-robot il y a peu : attends quelques minutes avant de relancer.');
@@ -224,39 +254,19 @@
           const x = s.split(',');
           if (x[4] === 'SEAT' && x[6] && x[7] === '1') result.free.push({ coach: co.n, num: x[6], desc: '', src: 'map' });
         }
+        const nMap = result.free.length;
+        if (opts.complete !== false && nMap) {
+          await runPlan([{ pax: 9, choices: [], ff: false }, { pax: 7, choices: [], ff: false }], { result, itId, travelId, off, number, opts, held, progress, src: 'extra', label: 'Recherche de places hors plan' });
+        }
+        const extra = result.free.length - nMap;
         applyDir(result, hint);
-        result.notes.push('Plan officiel : toutes les places vendables de la classe sont affichées.');
+        result.notes.push('Plan officiel : ' + nMap + ' place(s) au choix sur le plan.' + (extra ? ' ' + extra + ' autre(s) place(s) libre(s) trouvée(s) en simulant des réservations : SNCF les attribue automatiquement sans les proposer au choix.' : ''));
         return result;
       }
       // Sinon : sondage par simulations de réservation.
       result.mode = 'probe';
       const codes = choiceCodes(off);
-      const plan = buildPlan(opts, codes);
-      const seen = new Set();
-      let probeOffer = off, curPax = 1;
-      for (let i = 0; i < plan.length; i++) {
-        const st = plan[i];
-        if (held.length + st.pax > MAX_HELD) break;
-        if (st.pax !== curPax) {
-          progress('Recherche pour ' + st.pax + ' voyageurs' + (st.choices.includes('CLUB_QUATRE') ? ' (carré)' : '') + '…');
-          const s4 = await searchWith(st.pax);
-          const p4 = proposals(s4.resp).find((x) => x.travelId === travelId);
-          probeOffer = p4 && offerFor(p4, opts.cls);
-          curPax = st.pax;
-          if (!probeOffer) { result.notes.push('Pas de ' + st.pax + ' places côte à côte disponibles.'); continue; }
-        }
-        progress('Simulation ' + (i + 1) + '/' + plan.length + ' (' + (st.choices.join(' + ') || 'indifférent').toLowerCase() + (st.ff ? ', sens de la marche' : '') + ')…');
-        try {
-          const r = await simulate(itId, probeOffer, st.choices, st.ff, number, seen);
-          held.push(...r.ids);
-          pendingSet(pendingGet().concat(r.ids));
-          for (const s of r.seats) if (!result.free.some((f) => f.coach === s.coach && f.num === s.num)) result.free.push(Object.assign({ src: 'probe' }, s));
-        } catch (e) {
-          result.notes.push('Simulation ' + (i + 1) + ' refusée : ' + e.message);
-          break;
-        }
-        await sleep(PAUSE_MS);
-      }
+      await runPlan(buildPlan(opts, codes), { result, itId, travelId, off, number, opts, held, progress, src: 'probe' });
       applyDir(result, hint);
       result.notes.push('Sondage : ' + result.free.length + ' place(s) confirmée(s) libre(s) à ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) + '. Les autres places ne sont pas forcément occupées.');
       if (!layout) result.notes.push('SNCF ne fournit pas le plan de ce train : affichage en liste.');

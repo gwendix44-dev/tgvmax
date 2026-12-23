@@ -269,7 +269,7 @@
     const cls = mc && mc.deckCls && mc.deckCls[d.t] ? mc.deckCls[d.t] : String(co.cls);
     const ouigo = mat ? /OUIGO/.test(mat.operator) : /ouigo/i.test((scan.train && scan.train.label) || '');
     const badge = ouigo ? '<span class="plr-cl co">OUIGO</span>' : (mc && mc.seatCls ? '<span class="plr-cl c1">1re</span><span class="plr-cl c2">2de</span>' : '<span class="plr-cl c' + esc(cls) + '">' + (cls === '1' ? '1re' : '2de') + '</span>');
-    const head = '<div class="plr-dh">' + badge + ' ' + esc(co.decks.length > 1 ? (DECK_LABEL[d.t] || 'Salle') : 'Salle') + '</div>';
+    const head = '<div class="plr-dh">' + badge + ' ' + esc(co.decks.length > 1 || d.t === 'T' ? (DECK_LABEL[d.t] || 'Salle') : 'Salle') + '</div>';
     return '<div class="plr-deck">' + head + '<svg class="plr-svg" width="' + Wd + '" height="' + Hd + '" viewBox="0 0 ' + Wd + ' ' + Hd + '">' +
       '<defs><pattern id="plrStairs" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="#eef1f5"/><rect width="6" height="2" fill="#c3cad6"/></pattern>' +
       '<pattern id="plrHatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#e3e7ee"/><rect width="2" height="6" fill="#d2d8e1"/></pattern></defs>' +

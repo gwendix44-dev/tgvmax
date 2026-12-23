@@ -1,0 +1,270 @@
+/* Places libres – sondage rapide (monde MAIN, après inject.js).
+   En 20 secondes au plus : retrouve le train, lit le plan s'il existe, puis lance des dizaines de simulations de réservation
+   en parallèle (sans paiement), surtout « à côté d'un proche » pour viser chaque zone de chaque voiture. Toutes les simulations
+   sont retirées du panier à la fin. Rend la liste des places confirmées libres et une estimation du nombre total. */
+(() => {
+  'use strict';
+  const P = window.__PL;
+  if (!P || !P.t || P.fast) return;
+  const t = P.t;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const uuid = () => crypto.randomUUID();
+  const normN = (n) => String(n || '').replace(/\D/g, '').replace(/^0+/, '');
+  const HKEY = '__pl_h', TKEY = '__pl_tpl';
+
+  /* ---------- Session : en-têtes et modèle de recherche gardés d'une visite à l'autre ---------- */
+  const load = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
+  function remember() {
+    if (P.headers && P.search && P.search.body) {
+      try { localStorage.setItem(HKEY, JSON.stringify(P.headers)); localStorage.setItem(TKEY, JSON.stringify(P.search.body)); } catch (e) { /* */ }
+    }
+  }
+  setInterval(remember, 3000);
+  if (!P.headers) P.headers = load(HKEY);
+  const template = () => (P.search && P.search.body) || load(TKEY);
+  P.ready = () => !!(P.headers && template());
+
+  /* ---------- Gares et trains ---------- */
+  async function places(q) {
+    const r = await t.api('POST', '/bff/api/v2/autocomplete', { searchTerm: q, resultTypes: ['PLACE'], recentSearchTypes: [] });
+    const out = [];
+    for (const s of (r.j && r.j.places) || []) for (const x of s.results || []) if (/^(CITY|STATION|RESARAIL|UIC)/.test(x.id)) out.push({ id: x.id, label: x.label, codes: x.codes || [] });
+    return out.slice(0, 8);
+  }
+  async function placeOf(v) { if (v && v.id) return v; const l = await places(String(v || '')); if (!l.length) throw new Error('Gare introuvable : ' + v); return l[0]; }
+
+  async function search(from, to, dateISO, n, itId) {
+    const tpl = template();
+    if (!tpl || !P.headers) throw new Error('Fais une première recherche sur SNCF Connect (n\'importe quel trajet) pour activer Places libres.');
+    const b = JSON.parse(JSON.stringify(tpl));
+    b.mainJourney.origin = Object.assign({}, b.mainJourney.origin, { id: from.id, label: from.label, codes: from.codes || [] });
+    b.mainJourney.destination = Object.assign({}, b.mainJourney.destination, { id: to.id, label: to.label, codes: to.codes || [] });
+    if (b.mainJourney.via) delete b.mainJourney.via;
+    b.schedule = { outward: { date: dateISO, arrivalAt: false } };
+    b.passengers = Array.from({ length: n }, (_, i) => Object.assign({}, tpl.passengers[0], { id: String(i), discountCards: [] }));
+    b.directJourney = false;
+    b.itineraryId = itId || uuid();
+    const r = await t.api('POST', '/bff/api/v1/itineraries', b);
+    if (r.st !== 200) throw new Error('Recherche refusée par SNCF (' + ((r.j && (r.j.details || r.j.title)) || r.st) + ')');
+    return { body: b, resp: r.j, itId: b.itineraryId };
+  }
+  const iso = (date, time) => date + 'T' + (time || '00:00') + ':00' + (() => { const o = -new Date(date + 'T12:00:00').getTimezoneOffset(); const s = o >= 0 ? '+' : '-'; const a = Math.abs(o); return s + String(Math.floor(a / 60)).padStart(2, '0') + ':' + String(a % 60).padStart(2, '0'); })();
+  const brief = (p) => ({ travelId: p.travelId, no: t.trainNo(p), label: String(p.transporterDescription || '').replace(/^Direct\s*/i, ''), dep: p.departure && p.departure.timeLabel, arr: p.arrival && p.arrival.timeLabel,
+    from: p.departure && p.departure.originStationLabel, to: p.arrival && p.arrival.destinationStationLabel, direct: t.isDirect(p), c2: !!t.offerFor(p, '2'), c1: !!t.offerFor(p, '1') });
+
+  // Trains d'un trajet, à partir d'une heure (jusqu'à 3 pages de résultats)
+  async function trains(q) {
+    const from = await placeOf(q.from), to = await placeOf(q.to);
+    const seen = new Map();
+    let time = q.time || '00:00';
+    for (let page = 0; page < 3; page++) {
+      const s = await search(from, to, iso(q.date, time), 1);
+      const ps = t.proposals(s.resp).filter((p) => String(p.travelId).startsWith(q.date));
+      for (const p of ps) seen.set(p.travelId, brief(p));
+      if (q.no && [...seen.values()].some((x) => x.no === String(q.no))) break;
+      const last = ps[ps.length - 1];
+      if (!last || page === 2 || !q.no) break;
+      const lt = last.departure && last.departure.timeLabel;
+      if (!lt || lt <= time) break;
+      const [h, m] = lt.split(':').map(Number); time = String(h).padStart(2, '0') + ':' + String(Math.min(59, m + 1)).padStart(2, '0');
+    }
+    return { from, to, list: [...seen.values()].filter((x) => x.direct) };
+  }
+
+  /* ---------- Sondage rapide ---------- */
+  async function fast(q, progress) {
+    const T0 = Date.now(), budget = q.budget || 20000, maxHeld = q.maxHeld || 80;
+    const until = T0 + budget - 4500;                       // garde ~4,5 s pour vider le panier
+    const say = (m, pct) => { try { progress && progress(m, pct == null ? Math.min(0.97, (Date.now() - T0) / budget) : pct); } catch (e) { /* */ } };
+    const from = await placeOf(q.from), to = await placeOf(q.to);
+    say('Recherche du train…');
+    const s1 = await search(from, to, iso(q.day, q.time || '00:00'), 1);
+    let p = t.proposals(s1.resp).find((x) => x.travelId === q.travelId || (q.no && t.trainNo(x) === String(q.no)));
+    let itMain = s1.itId;
+    if (!p && q.no) { const r = await trains({ from, to, date: q.day, no: q.no }); const hit = r.list.find((x) => x.no === String(q.no)); if (hit) { const s2 = await search(from, to, iso(q.day, hit.dep), 1); p = t.proposals(s2.resp).find((x) => x.travelId === hit.travelId); itMain = s2.itId; } }
+    if (!p) throw new Error('Train introuvable sur ce trajet à cette date.');
+    const cls = q.cls || '2';
+    const off = t.offerFor(p, cls);
+    if (!off) throw new Error('Plus aucune place vendue en ' + (cls === '1' ? '1re' : '2de') + ' sur ce train.');
+    const number = t.trainNo(p), travelId = p.travelId;
+    const train = { travelId, number, label: String(p.transporterDescription || '').replace(/^Direct\s*/i, ''), dep: p.departure && p.departure.originStationLabel, arr: p.arrival && p.arrival.destinationStationLabel,
+      depTime: p.departure && p.departure.timeLabel, arrTime: p.arrival && p.arrival.timeLabel, date: String((p.departure && p.departure.dateLabel) || '').replace(/^Aller\s*:\s*/, ''), day: String(travelId).slice(0, 10) };
+    const result = { v: 1, id: uuid(), ts: Date.now(), cls, train, layout: null, free: [], forward: null, notes: [], fast: true };
+
+    // Plan : celui de la classe s'il existe, sinon celui de l'autre classe (même rame)
+    const mapOffer = [off, t.offerFor(p, '1'), t.offerFor(p, '2')].find((o) => o && t.hasMap(o));
+    if (mapOffer) {
+      say('Lecture du plan…');
+      try { const L = await t.getLayout(itMain, mapOffer); result.layout = L.layout; result.forward = L.dirHint || null; } catch (e) { /* plan indisponible */ }
+    }
+    const fromMap = mapOffer === off && result.layout;
+    const key = (c, n) => String(c) + '|' + normN(n);
+    const freeKeys = new Set();
+    const add = (s, src) => { const k = key(s.coach, s.num); if (freeKeys.has(k)) return false; freeKeys.add(k); result.free.push(Object.assign({ src }, s, { num: normN(s.num) })); return true; };
+    if (fromMap) {
+      result.mode = 'map';
+      for (const co of result.layout.coaches) for (const d of co.decks) for (const c of d.cells.split(';')) { const x = c.split(','); if (x[4] === 'SEAT' && x[6] && x[7] === '1') add({ coach: co.n, num: x[6], desc: '' }, 'map'); }
+    } else result.mode = 'probe';
+    const nMap = result.free.length;
+
+    // Cibles « à côté d'un proche » : chaque zone de chaque voiture de la classe, dans un ordre qui alterne les voitures
+    const seg0 = t.segsOf(off)[0];
+    const closeTo = !!(seg0 && seg0.closeToPlacementMode);
+    const lay = result.layout || (window.PLR && PLR.guessMaterial && (() => { const g = PLR.guessMaterial(Object.assign({}, result)); return g && g.coaches ? { coaches: g.coaches } : null; })());
+    const seatsByCoach = new Map();
+    if (lay) for (const co of lay.coaches) {
+      if (!co.decks || !co.decks.length) continue;
+      const nums = [];
+      for (const d of co.decks) for (const c of d.cells.split(';')) { const x = c.split(','); if (x[4] === 'SEAT' && x[6]) nums.push(+normN(x[6])); }
+      if (!nums.length) continue;
+      const clsOk = String(co.cls) === cls || /OUIGO/i.test(train.label) || !co.cls;
+      if (clsOk) seatsByCoach.set(String(co.n), nums.sort((a, b) => a - b));
+    }
+    const targets = [];
+    {
+      const per = [...seatsByCoach.entries()].map(([c, nums]) => { const step = Math.max(3, Math.round(nums.length / 10)); const l = []; for (let i = Math.floor(step / 2); i < nums.length; i += step) l.push({ coach: c, num: String(nums[i]), rank: i }); return l; });
+      for (let i = 0; per.some((l) => l[i]); i++) for (const l of per) if (l[i]) targets.push(l[i]);
+    }
+
+    // Travailleurs en parallèle, chacun sur son propre itinéraire (le panier reste cohérent)
+    const held = [], samples = [];
+    let heldSeats = 0, stop = false, sims = 0, refused = 0;
+    const codes = t.choiceCodes(off);
+    const duplex = !!(lay && lay.coaches.some((co) => co.decks && co.decks.some((d) => d.t === 'T')));
+    const prefPool = (codes.has ? ['BAS', 'HAUT'].filter((c) => codes.decks.includes(c)).concat(['FENETRE', 'COULOIR'].filter((c) => codes.seats.includes(c))) : (duplex ? ['BAS', 'HAUT'] : []).concat(['FENETRE', 'COULOIR']));
+    async function book(itId, offer, sel, pax) {
+      const segs = t.segsOf(offer);
+      const body = { itineraryId: itId, selectedTravelId: offer.id, discountCardPushSelected: false,
+        selectedPlacements: { inwardSelectedPlacement: [], outwardSelectedPlacement: segs.map((s) => Object.assign({ segmentId: s.segmentInfo.segmentId }, sel)) }, segmentSelectedAdditionalServices: [] };
+      const r = await t.api('POST', '/bff/api/v1/book', body);
+      sims++;
+      if (r.st !== 200 || !r.j || !r.j.items) { const m = (r.j && (r.j.details || (r.j.description && r.j.description.message))) || ('erreur ' + r.st); throw new Error(m); }
+      return r.j.items;
+    }
+    function harvest(items, mine, src, target) {
+      const got = [];
+      for (const it of items) {
+        if (mine.has(it.id)) continue;
+        const tsa = (it.trip && it.trip.outwardJourney && it.trip.outwardJourney.transportersSeatAssignments) || [];
+        if (!tsa.some((x) => String(x.transporter && x.transporter.number) === number)) continue;
+        mine.add(it.id); held.push(it.id); t.pendingSet(t.pendingGet().concat([it.id]));
+        for (const x of tsa) for (const a of x.seatAssignments || []) for (const s of a.seats || []) {
+          const seat = { coach: normN((a.coach && a.coach.number) || ''), num: normN(s.number), desc: String(s.description || '').replace(/\u00a0/g, ' '), deck: (a.deck && a.deck.position) || '' };
+          if (!seat.num) continue;
+          got.push(seat); add(seat, src);
+        }
+      }
+      if (target && got[0]) samples.push({ target, got: got[0], heldNear: heldNear(target) });
+      return got;
+    }
+    const heldRanks = new Map();   // voiture → rangs déjà bloqués (pour l'estimation)
+    function rankOf(c, n) { const l = seatsByCoach.get(String(c)); if (!l) return -1; return l.indexOf(+normN(n)); }
+    function heldNear(tg) { const l = heldRanks.get(tg.coach) || []; return l.some((r) => Math.abs(r - tg.rank) <= 3); }
+    function noteHeld(seats) { for (const s of seats) { const r = rankOf(s.coach, s.num); if (r >= 0) { if (!heldRanks.has(s.coach)) heldRanks.set(s.coach, []); heldRanks.get(s.coach).push(r); } } }
+    const room = (pax) => !stop && Date.now() < until && heldSeats + pax <= maxHeld;
+
+    async function worker(kind, pax, pick) {
+      let s;
+      try { s = await search(from, to, iso(train.day, train.depTime), pax); } catch (e) { return; }
+      const pw = t.proposals(s.resp).find((x) => x.travelId === travelId);
+      const offer = pw && t.offerFor(pw, cls);
+      if (!offer) return;
+      const mine = new Set();
+      let fails = 0;
+      while (room(pax) && fails < 3) {
+        const job = pick();
+        if (!job) return;
+        heldSeats += pax;
+        try {
+          const items = await book(s.itId, offer, job.sel, pax);
+          const got = harvest(items, mine, job.src, job.target);
+          noteHeld(got);
+          heldSeats += got.length - pax;
+          fails = 0;
+          say((fromMap ? 'Places hors plan' : 'Places libres trouvées') + ' : ' + (result.free.length - nMap) + ' · ' + sims + ' simulations');
+        } catch (e) {
+          heldSeats -= pax;
+          if (/robot/i.test(e.message)) { stop = true; result.notes.push(e.message); return; }
+          refused++; fails++;
+          if (job.onRefuse) job.onRefuse();
+        }
+      }
+    }
+    let ti = 0;
+    const pickTarget = () => { while (ti < targets.length) { const tg = targets[ti++]; if (!freeKeys.has(key(tg.coach, tg.num)) || fromMap) return { sel: { selectedCloseToPlacementMode: { coachNumber: tg.coach, seatNumber: tg.num } }, src: 'probe', target: tg }; } return null; };
+    const pool = prefPool.slice();
+    let pi = 0;
+    const pickPref = (paxTag) => () => { if (!pool.length) return null; const c = pool[pi++ % pool.length]; return { sel: { selectedPreferencesPlacementMode: { berthLevelChoices: [], placementChoices: [c], facingForward: false } }, src: fromMap ? 'extra' : 'probe', onRefuse: () => { const i = pool.indexOf(c); if (i >= 0 && paxTag === 1) pool.splice(i, 1); } }; };
+    const pickNone = (() => { let used = false; return () => (used ? null : (used = true, { sel: { selectedPreferencesPlacementMode: { berthLevelChoices: [], placementChoices: [], facingForward: false } }, src: fromMap ? 'extra' : 'probe' })); })();
+    const pickSquare = (() => { let n = 0; return () => (codes.seats.includes('CLUB_QUATRE') && n++ < 3 ? { sel: { selectedPreferencesPlacementMode: { berthLevelChoices: [], placementChoices: ['CLUB_QUATRE'], facingForward: false } }, src: fromMap ? 'extra' : 'probe' } : null); })();
+
+    say(fromMap ? 'Plan lu : ' + nMap + ' places. Recherche des places hors plan…' : 'Simulations en cours…');
+    const jobs = [];
+    if (!fromMap) jobs.push(worker('none', 1, pickNone));
+    if (closeTo && targets.length && !fromMap) { jobs.push(worker('close', 1, pickTarget), worker('close', 1, pickTarget), worker('close', 1, pickTarget)); }
+    jobs.push(worker('pref', 4, pickPref(4)));
+    if (!fromMap) jobs.push(worker('pref', 1, pickPref(1)), worker('square', 4, pickSquare));
+    else jobs.push(worker('pref', 4, pickPref(4)), worker('pref', 9, pickPref(9)));
+    await Promise.all(jobs);
+
+    // Retrait de toutes les simulations, en parallèle
+    say('Retrait des simulations du panier…', 0.9);
+    const ids = t.pendingGet();
+    let left = ids.slice();
+    for (let round = 0; round < 2 && left.length; round++) {
+      const next = [];
+      for (let i = 0; i < left.length; i += 6) {
+        const part = left.slice(i, i + 6);
+        const rs = await Promise.all(part.map((id) => t.api('DELETE', '/bff/api/v1/carts/travels/' + id, null).then((r) => r.st === 200 || r.st === 404).catch(() => false)));
+        part.forEach((id, j) => { if (!rs[j]) next.push(id); });
+      }
+      left = next;
+    }
+    t.pendingSet(left);
+    if (left.length) result.notes.push('⚠ ' + left.length + ' simulation(s) encore au panier : retire-les dans « Panier » sur SNCF Connect.');
+
+    // Estimation du nombre total de places libres
+    result.est = estimate(result, seatsByCoach, samples, fromMap, nMap);
+    result.stats = { sims, refused, ms: Date.now() - T0, held: held.length, targets: targets.length };
+    const extra = result.free.length - nMap;
+    if (fromMap) result.notes.push('Plan officiel : ' + nMap + ' place(s) au choix.' + (extra ? ' ' + extra + ' autre(s) place(s) libre(s) que SNCF attribue sans les proposer sur le plan.' : ''));
+    else result.notes.push(result.free.length + ' place(s) confirmée(s) libre(s) par ' + sims + ' simulations en ' + Math.round(result.stats.ms / 1000) + ' s. Les autres places ne sont pas forcément occupées.');
+    if (!result.layout && !lay) result.notes.push('SNCF ne fournit pas le plan de ce train : affichage en liste.');
+    say('Terminé', 1);
+    return result;
+  }
+
+  // Estimation : dans chaque voiture, l'écart entre la place visée et la place libre donnée par SNCF mesure la densité de places libres.
+  function estimate(result, seatsByCoach, samples, fromMap, nMap) {
+    const conf = {};
+    for (const f of result.free) conf[f.coach] = (conf[f.coach] || 0) + 1;
+    const byCoach = {};
+    let total = 0, known = 0;
+    if (fromMap) {
+      for (const c of Object.keys(conf)) byCoach[c] = { est: conf[c], conf: conf[c], seats: (seatsByCoach.get(c) || []).length };
+      return { total: result.free.length, low: result.free.length, high: result.free.length, byCoach, exact: true, note: 'Plan officiel' + (result.free.length > nMap ? ' + places hors plan' : '') };
+    }
+    const dens = {};
+    for (const s of samples) {
+      if (s.heldNear) continue;
+      const tr = s.target.rank, gr = String(s.got.coach) === s.target.coach ? (seatsByCoach.get(s.target.coach) || []).indexOf(+s.got.num) : -1;
+      const d = gr < 0 ? 30 : Math.max(1, Math.abs(gr - tr));
+      (dens[s.target.coach] = dens[s.target.coach] || []).push(d);
+    }
+    const pOf = (l) => Math.min(1, l.length / l.reduce((a, b) => a + b, 0));
+    const ps = Object.values(dens).map(pOf);
+    const pAvg = ps.length ? ps.reduce((a, b) => a + b, 0) / ps.length : null;
+    for (const [c, nums] of seatsByCoach) {
+      const n = nums.length, cf = conf[c] || 0;
+      const p = dens[c] ? pOf(dens[c]) : pAvg;
+      const est = p == null ? cf : Math.max(cf, Math.min(n, Math.round(p * n)));
+      byCoach[c] = { est, conf: cf, seats: n, sampled: (dens[c] || []).length };
+      total += est; known += cf;
+    }
+    for (const c of Object.keys(conf)) if (!byCoach[c]) { byCoach[c] = { est: conf[c], conf: conf[c], seats: 0, sampled: 0 }; total += conf[c]; known += conf[c]; }
+    const spread = Math.round(Math.max(3, total * 0.25));
+    return { total, low: Math.max(known, total - spread), high: total + spread, byCoach, exact: false, note: samples.length ? 'Estimation à partir de ' + samples.length + ' simulations ciblées' : 'Pas assez de simulations ciblées pour estimer' };
+  }
+
+  P.fast = fast; P.trains = trains; P.places = places; P.searchAt = search;
+})();

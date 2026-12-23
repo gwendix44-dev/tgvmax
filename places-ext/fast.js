@@ -166,15 +166,21 @@
     const room = (pax) => !stop && Date.now() < until && heldSeats + pax <= maxHeld;
 
     async function worker(kind, pax, pick) {
-      let s;
-      try { s = await search(from, to, iso(train.day, train.depTime), pax); } catch (e) { return; }
-      const pw = t.proposals(s.resp).find((x) => x.travelId === travelId);
-      const offer = pw && t.offerFor(pw, cls);
-      if (!offer) return;
+      // Chaque offre correspond à un tarif dont le stock est limité : quand il est épuisé (« dernières places »),
+      // on relance la recherche pour obtenir l'offre suivante, et on réessaie la même simulation.
+      let s, offer, refresh = 0;
+      async function fresh() {
+        try { s = await search(from, to, iso(train.day, train.depTime), pax); } catch (e) { return false; }
+        const pw = t.proposals(s.resp).find((x) => x.travelId === travelId);
+        offer = pw && t.offerFor(pw, cls);
+        return !!offer;
+      }
+      if (!(await fresh())) return;
       const mine = new Set();
-      let fails = 0;
+      let fails = 0, retry = null;
       while (room(pax) && fails < 3) {
-        const job = pick();
+        const job = retry || pick();
+        retry = null;
         if (!job) return;
         heldSeats += pax;
         try {
@@ -187,7 +193,13 @@
         } catch (e) {
           heldSeats -= pax;
           if (/robot/i.test(e.message)) { stop = true; result.notes.push(e.message); return; }
-          refused++; fails++; errs[e.message.slice(0, 70)] = (errs[e.message.slice(0, 70)] || 0) + 1;
+          refused++; errs[e.message.slice(0, 70)] = (errs[e.message.slice(0, 70)] || 0) + 1;
+          if (/derni[eè]res places/i.test(e.message) && !job.retried && refresh < 6 && room(pax)) {
+            refresh++;
+            if (await fresh()) { job.retried = true; retry = job; continue; }
+            return;
+          }
+          fails++;
           if (job.onRefuse) job.onRefuse();
         }
       }

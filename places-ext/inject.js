@@ -276,45 +276,62 @@
     host = document.createElement('div');
     host.id = 'places-libres-ext';
     host.style.cssText = 'all:initial;position:fixed;z-index:2147483647;inset:auto 0 0 auto';
+    if (window.PL_FONTS_CSS && !document.getElementById('pl-fonts')) { const f = document.createElement('style'); f.id = 'pl-fonts'; f.textContent = window.PL_FONTS_CSS; (document.head || document.documentElement).appendChild(f); }
     shadow = host.attachShadow({ mode: 'open' });
     shadow.innerHTML = '<style>' + (window.PLR ? window.PLR.CSS : '') + `
       :host{--ease:cubic-bezier(.23,1,.32,1);--drawer:cubic-bezier(.32,.72,0,1)}
+      .pan,.fab{--pl-bg:#ffffff;--pl-bg2:#f3f5f4;--pl-ink:#0d1110;--pl-ink2:#59615d;--pl-ink3:#8c948f;--pl-line:#e3e7e5;--pl-go:#00a650;--pl-go-ink:#00743a;--pl-go-soft:#e7f6ee}
+      @media (prefers-color-scheme:dark){.pan,.fab{--pl-bg:#0b0e0d;--pl-bg2:#151a18;--pl-ink:#eef2f0;--pl-ink2:#a3ada8;--pl-ink3:#6f7974;--pl-line:#222927;--pl-go:#1fbf6c;--pl-go-ink:#4fdc93;--pl-go-soft:#0f2a1c}}
       *{-webkit-tap-highlight-color:transparent;box-sizing:border-box}
       button,label{touch-action:manipulation;user-select:none;-webkit-user-select:none;cursor:pointer}
-      .fab{position:fixed;right:14px;bottom:calc(96px + env(safe-area-inset-bottom));width:60px;height:60px;border-radius:20px;border:0;background:#0b3d91;color:#fff;font:700 12px system-ui;box-shadow:0 6px 20px rgba(11,61,145,.35),0 1px 3px rgba(0,0,0,.2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;transition:transform 160ms var(--ease),background-color 200ms ease}
+      .fab{position:fixed;right:14px;bottom:calc(96px + env(safe-area-inset-bottom));width:58px;height:58px;border-radius:16px;border:0;background:#0d1110;color:#fff;font:700 12px "PL Barlow",system-ui,sans-serif;box-shadow:0 1px 2px rgba(0,0,0,.3),0 6px 16px rgba(0,0,0,.22);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;transition:transform 160ms var(--ease),background-color 200ms ease}
       .fab:active{transform:scale(.94)}
-      .fab small{font-size:10px;font-weight:650;opacity:.95}
-      .fab.ready{background:#16a05d;box-shadow:0 6px 20px rgba(22,160,93,.38),0 1px 3px rgba(0,0,0,.2)}
-      .scrim{position:fixed;inset:0;background:rgba(10,20,35,.42);opacity:0;pointer-events:none;transition:opacity 220ms ease}
+      .fab small{font-size:11px;font-weight:600}
+      .fab.ready{background:#00a650}
+      .scrim{position:fixed;inset:0;background:rgba(5,8,7,.45);opacity:0;pointer-events:none;transition:opacity 220ms ease}
       .scrim.on{opacity:1;pointer-events:auto}
-      .pan{position:fixed;left:0;right:0;bottom:0;top:max(28px,env(safe-area-inset-top));background:#f4f5f8;display:flex;flex-direction:column;font:14px/1.4 system-ui,-apple-system,Roboto,sans-serif;color:#0f1b2d;border-radius:20px 20px 0 0;box-shadow:0 -10px 40px rgba(10,20,35,.18);transform:translateY(100%);visibility:hidden;transition:transform 220ms var(--ease),visibility 0s 220ms}
-      .pan.on{transform:none;visibility:visible;transition:transform 320ms var(--drawer),visibility 0s}
-      .grab{width:38px;height:5px;border-radius:3px;background:#cfd5de;margin:8px auto 0}
-      .hd{display:flex;align-items:center;gap:8px;padding:8px 12px 10px;border-bottom:1px solid #e3e7ee}
-      .hd b{flex:1;font-size:16px;letter-spacing:-.01em;text-align:center}
-      .hd button{width:36px;height:36px;border:0;border-radius:12px;background:#e9edf3;color:#0f1b2d;font-size:18px;line-height:1;display:grid;place-items:center;transition:transform 160ms var(--ease)}
-      .hd button:active{transform:scale(.92)}
-      .bd{flex:1;overflow:auto;overscroll-behavior:contain;padding:14px 14px calc(40px + env(safe-area-inset-bottom))}
-      .tr{display:block;width:100%;text-align:left;border:1px solid #e3e7ee;background:#fff;border-radius:16px;padding:12px 14px;margin-bottom:10px;font:inherit;color:inherit;box-shadow:0 1px 2px rgba(15,27,45,.04);transition:transform 160ms var(--ease)}
-      .tr:active:not([disabled]){transform:scale(.98)}
-      .tr b{font-size:17px;font-variant-numeric:tabular-nums}.tr small{color:#5b6779}
-      .bad{display:inline-block;font-size:11.5px;font-weight:600;border-radius:999px;padding:2px 8px;margin:6px 4px 0 0;background:#eef1f5;color:#5b6779}
-      .bad.g{background:#e3f6ec;color:#0b6e3f}
-      .opt{background:#fff;border:1px solid #e3e7ee;border-radius:16px;padding:12px 14px;margin-bottom:10px}
-      .opt h3{margin:0 0 8px;font-size:12px;color:#5b6779;text-transform:uppercase;letter-spacing:.05em}
+      .pan{position:fixed;left:0;right:0;bottom:0;top:max(28px,env(safe-area-inset-top));background:var(--pl-bg);color:var(--pl-ink);display:flex;flex-direction:column;font:15px/1.4 "PL Barlow",system-ui,sans-serif;font-variant-numeric:tabular-nums;border-radius:18px 18px 0 0;box-shadow:0 -1px 0 var(--pl-line);transform:translateY(100%);visibility:hidden;transition:transform 220ms var(--ease),visibility 0s 220ms}
+      .pan.on{transform:none;visibility:visible;transition:transform 340ms var(--drawer),visibility 0s}
+      .grab{width:36px;height:5px;border-radius:3px;background:var(--pl-line);margin:8px auto 0}
+      .hd{display:flex;align-items:center;gap:8px;padding:6px 12px 8px;border-bottom:1px solid var(--pl-line)}
+      .hd b{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;font:700 19px "PL Barlow Condensed","PL Barlow",sans-serif}
+      .hd b:before{content:"";width:18px;height:18px;border-radius:5px;background:var(--pl-go)}
+      .hd button{width:38px;height:38px;border:0;border-radius:10px;background:none;color:var(--pl-ink);font-size:20px;line-height:1;display:grid;place-items:center;transition:transform 160ms var(--ease),background-color 200ms ease}
+      .hd button:active{transform:scale(.92);background:var(--pl-bg2)}
+      .bd{flex:1;overflow:auto;overscroll-behavior:contain;padding:14px 20px calc(40px + env(safe-area-inset-bottom))}
+      .h{font:800 30px/1.05 "PL Barlow Condensed","PL Barlow",sans-serif;margin:4px 0 6px}
+      .rule{border-top:1px solid var(--pl-line)}
+      .tr{display:flex;align-items:center;gap:14px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--pl-line);background:none;padding:14px 0;font:inherit;color:inherit;transition:transform 160ms var(--ease)}
+      .tr:active:not([disabled]){transform:scale(.985)}
+      .tr[disabled]{opacity:.45;cursor:default}
+      .tr svg{flex:none;color:var(--pl-ink3)}
+      .tm{flex:none;width:62px;font:700 26px/1 "PL Barlow Condensed","PL Barlow",sans-serif}
+      .tw{flex:1;min-width:0}
+      .tw b{display:block;font-weight:600;font-size:16px}
+      .tw b i{font-style:normal;font-weight:500;color:var(--pl-ink3)}
+      .tw small{display:block;color:var(--pl-ink2);font-size:14px}
+      .st{display:block;font-size:13.5px;color:var(--pl-ink3);margin-top:2px}
+      .st b{font-weight:600;color:var(--pl-go-ink)}
+      .opt{padding:14px 0;border-bottom:1px solid var(--pl-line)}
+      .opt h3{margin:0 0 8px;font-size:15px;font-weight:600;color:var(--pl-ink)}
       .seg{display:flex;flex-wrap:wrap;gap:6px}
-      .seg label{border:1px solid #e3e7ee;border-radius:999px;padding:7px 12px;background:#fff;font-weight:600;font-size:13.5px;transition:transform 160ms var(--ease),background-color 200ms ease,color 200ms ease}
+      .seg label{border:1px solid var(--pl-line);border-radius:8px;padding:7px 12px;background:var(--pl-bg);font-weight:600;font-size:14px;transition:transform 160ms var(--ease),background-color 200ms ease,color 200ms ease,border-color 200ms ease}
       .seg label:active{transform:scale(.96)}
       .seg input{display:none}
-      .seg label:has(input:checked){background:#0b3d91;color:#fff;border-color:#0b3d91}
-      .go{width:100%;border:0;border-radius:14px;background:#16a05d;color:#fff;font:700 16px system-ui;padding:14px;margin-top:4px;box-shadow:0 4px 14px rgba(22,160,93,.3);transition:transform 160ms var(--ease)}
+      .seg label:has(input:checked){background:var(--pl-ink);color:var(--pl-bg);border-color:var(--pl-ink)}
+      .go{width:100%;border:0;border-radius:12px;background:var(--pl-go);color:#fff;font:600 16px "PL Barlow",system-ui,sans-serif;padding:14px;margin-top:16px;transition:transform 160ms var(--ease)}
       .go:active{transform:scale(.97)}
-      .sec{width:100%;border:1px solid #e3e7ee;border-radius:14px;background:#fff;color:#0b3d91;font:600 14px system-ui;padding:12px;margin-top:8px;text-decoration:none;display:block;text-align:center;transition:transform 160ms var(--ease)}
+      .sec{width:100%;border:1px solid var(--pl-line);border-radius:12px;background:var(--pl-bg);color:var(--pl-ink);font:600 15px "PL Barlow",system-ui,sans-serif;padding:12px;margin-top:10px;text-decoration:none;display:block;text-align:center;transition:transform 160ms var(--ease)}
       .sec:active{transform:scale(.97)}
-      .log{font-size:14px;color:#0f1b2d;background:#fff;border-radius:16px;padding:12px 14px;border:1px solid #e3e7ee;white-space:pre-line}
-      .warn{font-size:13px;color:#8a5200;background:#fff3dc;border-radius:12px;padding:10px 12px;margin:8px 0}
-      .ttl{font-size:17px;font-weight:750;margin:2px 0 2px;font-variant-numeric:tabular-nums}.sub{color:#5b6779;font-size:13px;margin-bottom:10px}
-      @media (prefers-reduced-motion:reduce){.pan,.pan.on{transition:opacity 200ms ease,visibility 0s;transform:none;opacity:0}.pan.on{opacity:1}.fab:active,.tr:active,.go:active,.sec:active,.seg label:active,.hd button:active{transform:none}}
+      .log{font-size:14px;color:var(--pl-ink2);white-space:pre-line;line-height:1.55}
+      .prog{height:3px;border-radius:2px;background:var(--pl-bg2);overflow:hidden;margin:8px 0 14px}
+      .prog i{display:block;width:40%;height:100%;background:var(--pl-go);border-radius:2px;animation:pl-prog 1.1s linear infinite}
+      @keyframes pl-prog{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+      .warn{font-size:13.5px;color:var(--pl-ink2);border-left:3px solid #e0a100;padding:1px 0 1px 10px;margin:12px 0 0}
+      .ttl{font:800 34px/1 "PL Barlow Condensed","PL Barlow",sans-serif;margin:4px 0 4px}.sub{color:var(--pl-ink2);font-size:14px;margin-bottom:10px}
+      .sub b.ok{font-weight:600;color:var(--pl-go-ink)}
+      .rv{margin-top:6px}
+      @media (prefers-reduced-motion:reduce){.pan,.pan.on{transition:opacity 200ms ease,visibility 0s;transform:none;opacity:0}.pan.on{opacity:1}.fab:active,.tr:active,.go:active,.sec:active,.seg label:active,.hd button:active{transform:none}.prog i{animation:none;width:100%}}
     </style><button class="fab" title="Places libres" aria-label="Places libres"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v9a2 2 0 0 0 2 2h7l2 5"/><path d="M7 15l-1 5M10 9h6"/></svg><small>Places</small></button>
     <div class="scrim"></div><div class="pan" role="dialog" aria-label="Places libres"><div class="grab"></div><div class="hd"><button data-x="back" aria-label="Retour">‹</button><b>Places libres</b><button data-x="close" aria-label="Fermer">✕</button></div><div class="bd"></div></div>`;
     fab = shadow.querySelector('.fab'); panel = shadow.querySelector('.pan'); body = shadow.querySelector('.bd');
@@ -333,15 +350,15 @@
 
   function draw() {
     if (state.view === 'list') {
-      if (!PL.search) { body.innerHTML = '<div class="log">Fais une recherche de trajet sur SNCF Connect (gare de départ, arrivée, date), attends les résultats, puis touche à nouveau le bouton Places.</div>'; return; }
+      if (!PL.search) { body.innerHTML = '<h2 class="h">Aucune recherche captée</h2><div class="log">Fais une recherche de trajet sur SNCF Connect (gare de départ, arrivée, date), attends les résultats, puis touche à nouveau le bouton Places.</div>'; return; }
       const ps = proposals(PL.search.resp);
-      body.innerHTML = '<div class="sub">Trains de ta recherche · touche un train</div>' + ps.map((p, i) => {
+      body.innerHTML = '<h2 class="h">Trains de ta recherche</h2><p class="sub">Touche un train pour trouver ses places libres.</p><div class="rule"></div>' + ps.map((p, i) => {
         const o2 = offerFor(p, '2'), o1 = offerFor(p, '1');
-        const badges = (hasMap(o2) ? '<span class="bad g">plan complet 2de</span>' : o2 ? '<span class="bad">2de : sondage</span>' : '<span class="bad">2de complète à la vente</span>') + (o1 ? (hasMap(o1) ? '<span class="bad g">plan 1re</span>' : '<span class="bad">1re</span>') : '');
+        const badges = '<span class="st">' + [hasMap(o2) ? '<b>2de : plan complet</b>' : o2 ? '2de : sondage' : '2de complète', o1 ? (hasMap(o1) ? '<b>1re : plan complet</b>' : '1re') : ''].filter(Boolean).join(' · ') + '</span>';
         const direct = isDirect(p), sold = !(o1 || o2);
         const ok = direct && !sold;
         const why = !direct ? 'correspondance : pas encore gérée' : ((p.status && p.status.label) || 'Complet') + ' : plus aucune place à la vente';
-        return '<button class="tr" data-i="' + i + '"' + (ok ? '' : ' disabled style="opacity:.5"') + '><b>' + esc(p.departure && p.departure.timeLabel) + ' → ' + esc(p.arrival && p.arrival.timeLabel) + '</b> <small>' + esc(p.transporterDescription || '') + ' ' + esc(trainNo(p)) + '</small><br>' + (ok ? badges : '<small>' + esc(why) + '</small>') + '</button>';
+        return '<button class="tr" data-i="' + i + '"' + (ok ? '' : ' disabled') + '><span class="tm">' + esc(p.departure && p.departure.timeLabel) + '</span><span class="tw"><b>' + esc(p.arrival && p.arrival.destinationStationLabel || '') + ' <i>' + esc(p.arrival && p.arrival.timeLabel) + '</i></b><small>' + esc(p.transporterDescription || '') + ' ' + esc(trainNo(p)) + '</small>' + (ok ? badges : '<span class="st">' + esc(why) + '</span>') + '</span>' + (ok ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>' : '') + '</button>';
       }).join('');
       return;
     }
@@ -349,7 +366,7 @@
       const p = state.sel;
       const o2 = offerFor(p, '2'), o1 = offerFor(p, '1');
       const r = (n, v, l, c) => '<label><input type="radio" name="' + n + '" value="' + v + '"' + (c ? ' checked' : '') + '>' + l + '</label>';
-      body.innerHTML = '<div class="ttl">' + esc(p.departure.timeLabel) + ' → ' + esc(p.arrival.timeLabel) + ' · ' + esc(p.transporterDescription || '') + ' ' + esc(trainNo(p)) + '</div><div class="sub">' + esc(p.departure.originStationLabel) + ' → ' + esc(p.arrival.destinationStationLabel) + '</div>' +
+      body.innerHTML = '<div class="ttl">' + esc(p.departure.timeLabel) + ' → ' + esc(p.arrival.timeLabel) + '</div><div class="sub">' + esc(p.departure.originStationLabel) + ' → ' + esc(p.arrival.destinationStationLabel) + ' · ' + esc(p.transporterDescription || '') + ' ' + esc(trainNo(p)) + '</div>' +
         '<div class="opt"><h3>Classe</h3><div class="seg">' + (o2 ? r('cls', '2', '2de', true) : '') + (o1 ? r('cls', '1', '1re', !o2) : '') + '</div></div>' +
         '<div class="opt"><h3>Ce que tu cherches</h3><div class="seg">' + r('side', '', 'Fenêtre ou couloir', true) + r('side', 'FENETRE', 'Fenêtre') + r('side', 'COULOIR', 'Couloir') + '</div><div class="seg" style="margin-top:6px">' + r('deck', '', 'Salle indifférente', true) + r('deck', 'HAUT', 'Salle haute') + r('deck', 'BAS', 'Salle basse') + '</div>' +
         '<div class="seg" style="margin-top:6px"><label><input type="checkbox" name="fwd" checked>Sens de la marche</label><label><input type="checkbox" name="sq">Carré (4 places)</label></div></div>' +
@@ -358,10 +375,10 @@
         '<button class="go" data-go="1">Trouver les places libres</button>';
       return;
     }
-    if (state.view === 'run' || state.view === 'err') { body.innerHTML = '<div class="log">' + esc(state.log.join('\n')) + '</div>' + (state.view === 'err' ? '<button class="sec" data-back="1">Retour</button>' : ''); return; }
+    if (state.view === 'run' || state.view === 'err') { body.innerHTML = '<h2 class="h">' + (state.view === 'run' ? 'Sondage en cours' : 'Sondage interrompu') + '</h2>' + (state.view === 'run' ? '<div class="prog"><i></i></div>' : '') + '<div class="log">' + esc(state.log.join('\n')) + '</div>' + (state.view === 'err' ? '<button class="sec" data-back="1">Retour</button>' : ''); return; }
     if (state.view === 'result') {
       const sc = state.last;
-      body.innerHTML = '<div class="ttl">' + esc(sc.train.depTime) + ' → ' + esc(sc.train.arrTime) + ' · ' + esc(sc.train.label) + ' ' + esc(sc.train.number) + ' · ' + (sc.cls === '1' ? '1re' : '2de') + '</div><div class="sub">' + esc(window.PLR.summary(sc)) + '</div>' +
+      body.innerHTML = '<div class="ttl">' + esc(sc.train.depTime) + ' → ' + esc(sc.train.arrTime) + '</div><div class="sub">' + esc(sc.train.label) + ' ' + esc(sc.train.number) + ' · ' + (sc.cls === '1' ? '1re classe' : '2de classe') + ' · <b class="ok">' + esc(window.PLR.summary(sc)) + '</b></div>' +
         sc.notes.map((n) => '<div class="warn">' + esc(n) + '</div>').join('') + '<div class="rv"></div>' +
         '<button class="sec" data-go="1">Relancer un sondage</button><a class="sec" href="' + PWA_URL + '" target="_blank" rel="noopener">Ouvrir l\'appli (historique)</a>';
       window.PLR.render(body.querySelector('.rv'), sc, { onChange: save });

@@ -165,7 +165,7 @@
     host.appendChild(renderer.domElement);
 
     const scene = new T.Scene();
-    scene.background = new T.Color('#e7edf4');
+    scene.background = new T.Color(/^rgb|^#/.test(opts.bg || '') && !/rgba\(0, 0, 0, 0\)/.test(opts.bg) ? opts.bg : '#e7edf4');
     const cam = new T.PerspectiveCamera(40, W / H, 0.1, 200);
     scene.add(new T.HemisphereLight('#ffffff', '#8b919c', 1.15));
     const sun = new T.DirectionalLight('#fff7ec', 1.7);

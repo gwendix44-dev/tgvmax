@@ -233,6 +233,12 @@
       if (closeTo && targets.length && !fromMap) jobs.push(worker('close', 1, pickTarget), worker('close', 1, pickTarget));
       await Promise.all(jobs);
       jobs.length = 0;
+      // Temps restant : groupes de 3, 6 et 8 (les petits trains épuisent vite les demandes courantes).
+      if (!stop && Date.now() < until - 2500) {
+        for (const n of [3, 6, 8]) jobs.push(worker('g' + n, n, queue(base.map(pref))));
+        await Promise.all(jobs);
+        jobs.length = 0;
+      }
     }
     if (q.release) { /* fait */ }
     else if (!fromMap) jobs.push(worker('none', 1, pickNone));

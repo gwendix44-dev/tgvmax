@@ -3,43 +3,117 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0b3d91">
+<meta name="theme-color" content="#f4f5f8">
+<meta name="color-scheme" content="light">
 <title>Places libres</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
-  :root{--bleu:#0b3d91;--vert:#18a058;--fond:#f5f7fb;--txt:#13233a;--gris:#51627a}
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--fond);color:var(--txt);font:15px/1.45 system-ui,-apple-system,Roboto,sans-serif}
-  header{background:var(--bleu);color:#fff;padding:14px 16px calc(10px);position:sticky;top:0;z-index:5}
-  header h1{margin:0;font-size:19px}
-  header p{margin:2px 0 0;font-size:12px;opacity:.85}
-  nav{display:flex;gap:6px;margin-top:10px}
-  nav button{flex:1;border:0;border-radius:10px;padding:8px 4px;background:rgba(255,255,255,.14);color:#fff;font:600 14px system-ui}
-  nav button.on{background:#fff;color:var(--bleu)}
-  main{padding:14px 14px 60px;max-width:760px;margin:0 auto}
-  .card{background:#fff;border:1px solid #dde4ee;border-radius:14px;padding:12px 14px;margin-bottom:10px}
-  .scan{display:block;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer}
-  .scan b{font-size:16px}
-  .muted{color:var(--gris);font-size:13px}
-  .pill{display:inline-block;white-space:nowrap;font-size:12px;border-radius:9px;padding:1px 8px;background:#eef2f7;margin-right:4px}
-  .pill.g{background:#dcf5e7;color:#0a6a35}.pill.o{background:#fff1d6;color:#8a5a00}
-  .row{display:flex;gap:8px;align-items:center;justify-content:space-between}
-  .btn{border:1px solid #c9d3e0;background:#fff;color:var(--bleu);border-radius:10px;padding:8px 12px;font:600 14px system-ui;text-decoration:none;display:inline-block}
-  .btn.p{background:var(--vert);border-color:var(--vert);color:#fff}
-  .warn{background:#fff6db;color:#6d5100;border-radius:10px;padding:8px 10px;font-size:13px;margin:8px 0}
-  ol{padding-left:20px}ol li{margin-bottom:10px}
-  code{background:#eef2f7;border-radius:5px;padding:1px 5px;font-size:13px}
-  h2{font-size:17px;margin:4px 0 10px}
-  .back{margin-bottom:10px}
+  :root{
+    --bg:#f4f5f8; --surface:#fff; --ink:#0f1b2d; --ink-2:#5b6779; --ink-3:#8a95a6; --line:#e3e7ee;
+    --brand:#0b3d91; --brand-2:#e8eefa; --green:#16a05d; --green-bg:#e3f6ec; --amber:#9a5b00; --amber-bg:#fff3dc;
+    --r-card:16px; --r-ctl:12px;
+    --shadow:0 1px 2px rgba(15,27,45,.05),0 6px 20px rgba(15,27,45,.06);
+    --ease-out:cubic-bezier(.23,1,.32,1);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html{background:var(--bg)}
+  body{margin:0;min-height:100dvh;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;overscroll-behavior-y:none}
+  button,a{font:inherit;color:inherit;touch-action:manipulation}
+  button{user-select:none;-webkit-user-select:none}
+  .num{font-variant-numeric:tabular-nums}
+
+  /* En-tête translucide + contrôle segmenté */
+  header{position:sticky;top:0;z-index:20;padding:calc(env(safe-area-inset-top) + 14px) 16px 10px;background:rgba(244,245,248,.86);backdrop-filter:saturate(1.6) blur(14px);-webkit-backdrop-filter:saturate(1.6) blur(14px);border-bottom:1px solid transparent;transition:border-color 200ms ease}
+  header.scrolled{border-bottom-color:var(--line)}
+  .brand{display:flex;align-items:center;gap:10px;max-width:720px;margin:0 auto}
+  .logo{width:34px;height:34px;border-radius:10px;background:var(--brand);display:grid;place-items:center;flex:0 0 auto;box-shadow:0 2px 6px rgba(11,61,145,.25)}
+  .brand h1{margin:0;font-size:21px;letter-spacing:-.02em;font-weight:750;line-height:1.15}
+  .brand small{display:block;font-size:12px;color:var(--ink-2);font-weight:500;letter-spacing:0}
+  .beta{font-size:11px;font-weight:650;color:var(--brand);background:var(--brand-2);border-radius:6px;padding:2px 6px;margin-left:6px;vertical-align:3px}
+  .seg{position:relative;display:grid;grid-template-columns:repeat(3,1fr);max-width:720px;margin:12px auto 0;background:#e6e9ef;border-radius:12px;padding:3px}
+  .seg .thumb{position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 6px)/3);border-radius:9px;background:#fff;box-shadow:0 1px 3px rgba(15,27,45,.12),0 1px 1px rgba(15,27,45,.04);transition:transform 220ms var(--ease-out)}
+  .seg button{position:relative;z-index:1;border:0;background:none;padding:8px 4px;font-size:14px;font-weight:600;color:var(--ink-2);border-radius:9px;cursor:pointer;transition:color 200ms ease}
+  .seg button.on{color:var(--ink)}
+
+  main{max-width:720px;margin:0 auto;padding:14px 16px calc(env(safe-area-inset-bottom) + 40px)}
+  .sec{display:flex;align-items:baseline;justify-content:space-between;margin:6px 2px 10px}
+  .sec h2{margin:0;font-size:13px;font-weight:650;color:var(--ink-2);text-transform:uppercase;letter-spacing:.06em}
+  .sec span{font-size:13px;color:var(--ink-3)}
+
+  /* Cartes */
+  .card{display:block;width:100%;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);padding:14px 16px;margin-bottom:10px;box-shadow:var(--shadow);color:var(--ink)}
+  .press{cursor:pointer;transition:transform 160ms var(--ease-out),box-shadow 200ms ease}
+  .press:active{transform:scale(.97)}
+  @media (hover:hover) and (pointer:fine){ .press:hover{box-shadow:0 1px 2px rgba(15,27,45,.06),0 10px 28px rgba(15,27,45,.09)} }
+  .row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .time{font-size:20px;font-weight:750;letter-spacing:-.01em}
+  .time i{font-style:normal;color:var(--ink-3);font-weight:500;margin:0 4px}
+  .meta{color:var(--ink-2);font-size:13px;margin-top:2px}
+  .route{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:14px;color:var(--ink)}
+  .route .dot{width:8px;height:8px;border-radius:50%;border:2px solid var(--brand);flex:0 0 auto}
+  .route .ln{flex:0 0 18px;height:2px;background:var(--line)}
+  .foot{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .pill{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-size:12px;font-weight:600;border-radius:999px;padding:3px 9px;background:#eef1f5;color:var(--ink-2)}
+  .pill.g{background:var(--green-bg);color:#0b6e3f}
+  .pill.o{background:var(--amber-bg);color:var(--amber)}
+  .pill.b{background:var(--brand-2);color:var(--brand)}
+  .age{font-size:12px;color:var(--ink-3);white-space:nowrap}
+
+  /* Boutons */
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:var(--r-ctl);padding:11px 16px;font-weight:650;font-size:15px;text-decoration:none;cursor:pointer;transition:transform 160ms var(--ease-out),background-color 200ms ease}
+  .btn:active{transform:scale(.97)}
+  .btn.p{background:var(--brand);border-color:var(--brand);color:#fff;box-shadow:0 2px 8px rgba(11,61,145,.25)}
+  .btn.block{width:100%}
+  .btn.danger{color:#b42318}
+  .iconbtn{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center;cursor:pointer;flex:0 0 auto;transition:transform 160ms var(--ease-out)}
+  .iconbtn:active{transform:scale(.94)}
+
+  /* Encadrés */
+  .callout{display:flex;gap:10px;align-items:flex-start;border-radius:14px;padding:11px 13px;font-size:13.5px;line-height:1.45;margin:0 0 10px}
+  .callout svg{flex:0 0 auto;margin-top:1px}
+  .callout.info{background:var(--brand-2);color:#123a7a}
+  .callout.warn{background:var(--amber-bg);color:#6b4300}
+
+  /* Détail */
+  .bar{display:flex;align-items:center;gap:12px;margin:2px 0 12px}
+  .bar h2{margin:0;font-size:18px;letter-spacing:-.01em;line-height:1.25}
+  .bar .meta{margin:0}
+
+  /* État vide */
+  .empty{text-align:center;padding:28px 18px}
+  .empty h3{margin:12px 0 6px;font-size:17px}
+  .empty p{margin:0 auto 16px;color:var(--ink-2);max-width:340px;font-size:14px}
+
+  /* Catalogue */
+  .cap{font-size:22px;font-weight:750;letter-spacing:-.02em;line-height:1;text-align:right}
+  .cap small{display:block;font-size:11px;font-weight:600;color:var(--ink-3);letter-spacing:.02em;text-transform:uppercase;margin-top:3px}
+  .ministrip{margin-top:10px;overflow:hidden;pointer-events:none;-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent);mask-image:linear-gradient(90deg,#000 85%,transparent)}
+  .ministrip svg{height:26px;width:auto;display:block}
+
+  /* Étapes */
+  .steps{list-style:none;margin:6px 0 0;padding:0;counter-reset:s}
+  .steps li{position:relative;padding:0 0 16px 40px;counter-increment:s;font-size:14.5px}
+  .steps li::before{content:counter(s);position:absolute;left:0;top:-1px;width:26px;height:26px;border-radius:50%;background:var(--brand);color:#fff;font-size:13px;font-weight:700;display:grid;place-items:center}
+  .steps li::after{content:"";position:absolute;left:12.5px;top:28px;bottom:4px;width:1px;background:var(--line)}
+  .steps li:last-child::after{display:none}
+  .steps .sub{display:block;color:var(--ink-2);font-size:13px;margin-top:4px}
+  code{background:#eef1f5;border-radius:6px;padding:1px 6px;font-size:13px;font-family:ui-monospace,Menlo,monospace}
+  .card h3{margin:0 0 10px;font-size:16px}
+  .card p{margin:0 0 8px;font-size:14px;color:var(--ink-2)}
+  .card p:last-child{margin-bottom:0}
+
+  @media (prefers-reduced-motion:reduce){ .press:active,.btn:active,.iconbtn:active{transform:none} .seg .thumb{transition:none} }
 </style>
 </head>
 <body>
-<header>
-  <h1>🪑 Places libres <span style="font-size:12px;opacity:.8">bêta</span></h1>
-  <p>Plan du train et places libres · TGV INOUI, OUIGO, Intercités</p>
-  <nav><button data-tab="scans" class="on">Mes sondages</button><button data-tab="demo">Rames</button><button data-tab="install">Installer</button></nav>
+<header id="hdr">
+  <div class="brand">
+    <div class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v9a2 2 0 0 0 2 2h7l2 5"/><path d="M7 15l-1 5"/><path d="M11 9h6"/></svg></div>
+    <h1>Places libres<span class="beta">bêta</span><small>Plan du train et places libres</small></h1>
+  </div>
+  <nav class="seg" role="tablist"><span class="thumb"></span><button data-tab="scans" class="on" role="tab">Sondages</button><button data-tab="demo" role="tab">Rames</button><button data-tab="install" role="tab">Installer</button></nav>
 </header>
 <main id="main"></main>
 <script src="materials.js"></script>

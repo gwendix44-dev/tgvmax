@@ -319,42 +319,63 @@
   }
 
   const CSS = `
-.plr{font:14px/1.35 system-ui,-apple-system,Roboto,sans-serif;color:#13233a}
-.plr *{box-sizing:border-box}
-.plr-tabs{display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px;-webkit-overflow-scrolling:touch}
-.plr-chip{flex:0 0 auto;border:1px solid #c9d3e0;background:#fff;border-radius:16px;padding:5px 10px;font-size:13px;color:#13233a;cursor:pointer}
-.plr-chip.on{background:#0b3d91;color:#fff;border-color:#0b3d91}
-.plr-mat{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:2px 0 6px}
-.plr-mat b{font-size:15px}
-.plr-badge{font-size:11px;border-radius:9px;padding:2px 8px;background:#eef2f7;color:#51627a}
-.plr-strip{overflow-x:auto;-webkit-overflow-scrolling:touch;padding:4px 0 6px;margin:0 -2px}
-.plr-strip svg{display:block}
+.plr{--ink:#0f1b2d;--ink2:#5b6779;--ink3:#8a95a6;--line:#e3e7ee;--brand:#0b3d91;--ease:cubic-bezier(.23,1,.32,1);font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink)}
+.plr *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+.plr button{font:inherit;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.plr .num,.plr-sn{font-variant-numeric:tabular-nums}
+.plr-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}
+.plr-head b{font-size:16px;letter-spacing:-.01em}
+.plr-badge{font-size:12px;font-weight:600;border-radius:999px;padding:3px 9px;background:#eef1f5;color:var(--ink2);white-space:nowrap}
+.plr-badge.w{background:#fff3dc;color:#9a5b00}
+.plr-strip{overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:6px 2px 4px;margin:0 -2px 10px;background:#fff;border:1px solid var(--line);border-radius:14px}
+.plr-strip::-webkit-scrollbar{display:none}
+.plr-strip svg{display:block;margin:0 6px}
 .plr-cc{cursor:pointer}
-.plr-dir{font-size:13px;margin:2px 0 8px;color:#0b3d91;font-weight:600}
-.plr-dir .plr-note{font-weight:400}
-.plr-view{display:flex;gap:6px;margin:4px 0 8px}
-.plr-decks{display:flex;gap:12px;overflow-x:auto;align-items:flex-start;justify-content:center;padding-bottom:6px}
+.plr-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin:0 0 10px;box-shadow:0 1px 2px rgba(15,27,45,.04),0 4px 14px rgba(15,27,45,.04)}
+.plr-lbl{font-size:12px;font-weight:650;color:var(--ink2);text-transform:uppercase;letter-spacing:.05em;margin:0 0 8px;display:flex;justify-content:space-between;gap:8px}
+.plr-lbl span{text-transform:none;letter-spacing:0;font-weight:500;color:var(--ink3)}
+.plr-seg{position:relative;display:grid;grid-auto-columns:1fr;grid-auto-flow:column;background:#eef1f5;border-radius:11px;padding:3px}
+.plr-seg button{position:relative;border:0;background:none;padding:7px 8px;border-radius:8px;font-size:13.5px;font-weight:600;color:var(--ink2);cursor:pointer;transition:color 200ms ease,background-color 200ms ease,box-shadow 200ms ease}
+.plr-seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(15,27,45,.12)}
+.plr-hint{font-size:12.5px;color:var(--ink2);margin:8px 0 0}
+.plr-tools{display:flex;gap:8px;align-items:center;margin:0 0 10px}
+.plr-tools .plr-seg{flex:1}
+.plr-chip{flex:0 0 auto;border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600;color:var(--ink);cursor:pointer;transition:transform 160ms var(--ease),background-color 200ms ease,color 200ms ease,border-color 200ms ease}
+.plr-chip:active{transform:scale(.96)}
+.plr-chip.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+.plr-tabs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none}
+.plr-tabs::-webkit-scrollbar{display:none}
+.plr-info{display:flex;align-items:center;gap:12px;min-height:56px}
+.plr-info .plr-hint{margin:0}
+.plr-seatno{flex:0 0 auto;min-width:52px;height:44px;border-radius:12px;display:grid;place-items:center;font-size:18px;font-weight:750;font-variant-numeric:tabular-nums;background:#e4e9f0;color:#4a5a70}
+.plr-seatno.free{background:#1fb36b;color:#fff;box-shadow:0 2px 8px rgba(31,179,107,.35)}
+.plr-seatno.occ{background:#cdd2da;color:#6e7887}
+.plr-it{min-width:0}
+.plr-it b{display:block;font-size:15px}
+.plr-it .plr-tags{justify-content:flex-start;margin-top:4px}
+.plr-decks{display:flex;gap:12px;overflow-x:auto;align-items:flex-start;justify-content:center;padding:2px 0 6px}
 .plr-deck{flex:0 0 auto}
-.plr-dh{font-size:12px;color:#51627a;font-weight:700;text-transform:uppercase;letter-spacing:.03em;margin:0 0 4px;display:flex;align-items:center;gap:6px}
+.plr-dh{font-size:12px;color:var(--ink2);font-weight:700;text-transform:uppercase;letter-spacing:.04em;margin:0 0 6px;display:flex;align-items:center;gap:6px}
 .plr-cl{color:#fff;border-radius:6px;padding:1px 6px;font-size:11px;letter-spacing:0}
 .plr-cl.c1{background:#8a1538}.plr-cl.c2{background:#1f4e8c}.plr-cl.cb{background:#c98a1c}.plr-cl.co{background:#e6007e}
-.plr-svg{display:block}
+.plr-svg{display:block;filter:drop-shadow(0 4px 12px rgba(15,27,45,.06))}
 .plr-seat,.plr-sn{cursor:pointer}
-.plr-top{font-size:11px;color:#7a879a;text-align:center;margin-bottom:2px}
-.plr-legend{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;color:#51627a;margin:8px 0}
-.plr-legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:4px}
-.plr-info{background:#13233a;color:#fff;border-radius:12px;padding:10px 12px;margin:6px 0 10px;font-size:14px;min-height:20px}
-.plr-list{margin-top:12px}
-.plr-row{display:flex;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid #e1e7ef;border-radius:10px;margin-bottom:6px;background:#fff;cursor:pointer}
-.plr-row b{font-size:15px}
-.plr-tags{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end}
-.plr-tag{font-size:11px;background:#eef2f7;border-radius:8px;padding:2px 6px}
-.plr-tag.g{background:#dcf5e7;color:#0a6a35}
-.plr-note{font-size:12px;color:#51627a;margin:6px 0}
+.plr-top{font-size:11.5px;color:var(--ink3);text-align:center;margin:0 0 6px}
+.plr-legend{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12px;color:var(--ink2);margin:10px 2px}
+.plr-legend i{display:inline-block;width:11px;height:11px;border-radius:3px;vertical-align:-1px;margin-right:5px}
+.plr-list{margin-top:14px}
+.plr-row{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;margin-bottom:8px;background:#fff;cursor:pointer;transition:transform 160ms var(--ease)}
+.plr-row:active{transform:scale(.98)}
+.plr-row .plr-seatno{min-width:46px;height:38px;font-size:16px}
+.plr-row b{font-size:14.5px}
+.plr-tags{display:flex;flex-wrap:wrap;gap:4px}
+.plr-tag{font-size:11.5px;font-weight:600;background:#eef1f5;color:var(--ink2);border-radius:999px;padding:2px 8px}
+.plr-tag.g{background:#e3f6ec;color:#0b6e3f}
+.plr-note{font-size:12.5px;color:var(--ink2);margin:8px 2px}
 .plr-3d{margin:4px 0}
 .q3v{height:480px;perspective:1100px;overflow:hidden;position:relative;background:radial-gradient(ellipse at 50% 40%,#f4f7fb,#dfe6ef);border-radius:14px;touch-action:none;cursor:grab}
 .q3s0{position:absolute;left:50%;top:50%;width:0;height:0;transform-style:preserve-3d}
-.q3f{position:absolute;left:0;top:0;transform-style:preserve-3d;background:#eef1f5;border:2px solid #8d9bb0;border-radius:10px;box-shadow:0 0 0 1px rgba(0,0,0,.03)}
+.q3f{position:absolute;left:0;top:0;transform-style:preserve-3d;background:#eef1f5;border:2px solid #8d9bb0;border-radius:10px}
 .q3f.up{background:rgba(238,241,245,.82)}
 .q3w{position:absolute;top:0;left:0;width:30px;background:linear-gradient(90deg,rgba(127,182,230,.35),rgba(200,215,232,.18));transform-origin:0 0;transform:rotateY(-90deg);border:1px solid rgba(110,130,160,.25);pointer-events:none}
 .q3s,.q3t,.q3b,.q3d{position:absolute;transform-style:preserve-3d}
@@ -366,10 +387,11 @@
 .q3b i{position:absolute;inset:1px;background:#cfd6e0;border-radius:3px;transform:translateZ(14px)}
 .q3b.wc i{background:#c9d3ec}.q3b.sx i{background:repeating-linear-gradient(0deg,#dfe4ec 0 3px,#b9c2cf 3px 5px)}
 .q3d{background:#f6e3b0}
-.q3lbl{position:absolute;left:-8px;top:-22px;font:700 11px system-ui;color:#51627a;white-space:nowrap;transform:translateZ(2px)}
-.q3c{display:flex;gap:6px;justify-content:center;margin-top:6px;flex-wrap:wrap}
-.plr-3dhost{width:100%;min-height:380px;border-radius:14px;overflow:hidden;background:#e7edf4}
-.q3c button{border:1px solid #c9d3e0;background:#fff;border-radius:10px;min-width:40px;padding:6px 10px;font-size:14px;color:#13233a}
+.q3c{display:flex;gap:6px;justify-content:center;margin-top:8px;flex-wrap:wrap}
+.q3c button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 13px;font-size:13px;font-weight:600;color:var(--ink);cursor:pointer;transition:transform 160ms var(--ease)}
+.q3c button:active{transform:scale(.96)}
+.plr-3dhost{width:100%;min-height:380px;border-radius:16px;overflow:hidden;background:#e7edf4;border:1px solid var(--line)}
+@media (prefers-reduced-motion:reduce){.plr-chip:active,.plr-row:active,.q3c button:active{transform:none}}
 `;
 
   /* ---------- Rendu complet ---------- */
@@ -394,9 +416,10 @@
 
     function dirLabel() {
       const f = scan.forwardManual || scan.forward;
-      const b = (v, l) => '<button data-a="dir" data-v="' + v + '" class="plr-chip' + (f === v ? ' on' : '') + '">' + l + '</button>';
-      const how = !f ? 'inconnu — indique-le une fois, il sera retenu pour ce train' : (scan.forwardManual ? (scan.forwardSaved ? 'retenu pour ce train' : 'indiqué') : 'fourni par SNCF');
-      return 'Sens de la marche : ' + esc(how) + '<div class="plr-tabs" style="padding-bottom:2px">' + b('W', 'Voiture 1 en tête') + b('E', 'Voiture 1 en queue') + '</div><div class="plr-note">Haut du plan = côté voiture 1. Triangle jaune = siège dans le sens de la marche.</div>';
+      const b = (v, l) => '<button data-a="dir" data-v="' + v + '" class="' + (f === v ? 'on' : '') + '">' + l + '</button>';
+      const how = !f ? 'à indiquer une fois' : (scan.forwardManual ? (scan.forwardSaved ? 'retenu pour ce train' : 'indiqué') : 'fourni par SNCF');
+      return '<div class="plr-card"><div class="plr-lbl">Sens de la marche<span>' + esc(how) + '</span></div><div class="plr-seg">' + b('W', 'Voiture 1 en tête') + b('E', 'Voiture 1 en queue') + '</div>' +
+        '<div class="plr-hint">Haut du plan = côté voiture 1. Le triangle jaune marque les sièges dans le sens de la marche.</div></div>';
     }
 
     function listHtml() {
@@ -415,23 +438,26 @@
       };
       items = items.filter(want).sort((a, b) => (+a.coach - +b.coach) || (+a.num - +b.num));
       const chips = ['Fenêtre', 'Couloir', 'Sens', 'Carré', 'Isolé', 'Haute', 'Basse'].map((f) => '<button class="plr-chip' + (filters.has(f) ? ' on' : '') + '" data-f="' + f + '">' + f + '</button>').join('');
-      let h = '<div class="plr-list"><div class="plr-tabs">' + chips + '</div>';
+      let h = '<div class="plr-list"><div class="plr-lbl">Places libres<span class="num">' + items.length + '</span></div><div class="plr-tabs">' + chips + '</div>';
       if (!items.length) h += '<div class="plr-note">Aucune place libre connue avec ces filtres.</div>';
       for (const i of items) {
         const tags = [i.cls === '1' ? '1re' : '', i.side, i.sens, i.group, i.deck].filter(Boolean).map((t) => '<span class="plr-tag' + (t === 'Sens de la marche' ? ' g' : '') + '">' + esc(t) + '</span>').join('');
-        h += '<div class="plr-row" data-k="' + esc(i.coach + '|' + i.num) + '"><div><b>Voiture ' + esc(i.coach) + ' · ' + esc(i.num) + '</b></div><div class="plr-tags">' + tags + '</div></div>';
+        h += '<div class="plr-row" data-k="' + esc(i.coach + '|' + i.num) + '"><div class="plr-seatno free">' + esc(i.num) + '</div><div class="plr-it"><b>Voiture ' + esc(i.coach) + '</b><div class="plr-tags">' + tags + '</div></div></div>';
       }
       return h + '</div>';
     }
 
     function infoHtml() {
-      if (!selKey) return 'Touche une place pour voir ses détails.';
-      if (scan.mode === 'catalog') { const [c0, n0] = selKey.split('|'); const i0 = seatInfo(scan, c0, n0, ''); return 'Voiture ' + esc(c0) + ' · Place ' + esc(n0) + '<br>' + [i0.cls === 'u' ? 'classe unique' : i0.cls === '1' ? '1re classe' : '2de classe', i0.side, i0.sens, i0.group, i0.deck, i0.tablette ? 'avec tablette' : '', i0.pmr ? 'place PMR' : ''].filter(Boolean).map(esc).join(' · '); }
+      if (!selKey) return '<div class="plr-info"><div class="plr-seatno">–</div><div class="plr-hint">Touche une place sur le plan ou dans la liste pour voir ses détails.</div></div>';
       const [c, n] = selKey.split('|');
       const f = (scan.free || []).find((x) => String(x.coach) === c && normNum(x.num) === n);
       const i = seatInfo(scan, c, n, f && f.desc);
-      const st = f ? '<b style="color:#6ee7a0">LIBRE</b>' : (scan.mode === 'map' && !ctx.template ? '<b style="color:#ffb4b4">occupée</b>' : '<b style="color:#c9d3e0">non sondée (inconnue)</b>');
-      return 'Voiture ' + esc(c) + ' · Place ' + esc(n) + ' — ' + st + '<br>' + [i.cls === 'u' ? 'classe unique' : i.cls ? (i.cls === '1' ? '1re classe' : '2de classe') : '', i.side, i.sens, i.group, i.deck, i.tablette ? 'avec tablette' : '', i.pmr ? 'place PMR' : ''].filter(Boolean).map(esc).join(' · ');
+      const catalog = scan.mode === 'catalog';
+      const st = catalog ? '' : f ? 'free' : (scan.mode === 'map' && !ctx.template ? 'occ' : '');
+      const word = catalog ? '' : f ? 'Libre' : st === 'occ' ? 'Occupée' : 'Non sondée';
+      const tags = [i.cls === 'u' ? 'classe unique' : i.cls ? (i.cls === '1' ? '1re classe' : '2de classe') : '', i.side, i.sens, i.group, i.deck, i.tablette ? 'tablette' : '', i.pmr ? 'place PMR' : ''].filter(Boolean)
+        .map((t) => '<span class="plr-tag' + (t === 'Sens de la marche' ? ' g' : '') + '">' + esc(t) + '</span>').join('');
+      return '<div class="plr-info"><div class="plr-seatno ' + st + '">' + esc(n) + '</div><div class="plr-it"><b>Voiture ' + esc(c) + (word ? ' · ' + word : '') + '</b><div class="plr-tags">' + tags + '</div></div></div>';
     }
 
     function draw() {
@@ -439,12 +465,12 @@
       let h = '';
       if (coaches.length) {
         const m = ctx.mat;
-        h += '<div class="plr-mat"><b>' + esc(m ? m.name : 'Rame') + '</b>' + (m ? '<span class="plr-badge">' + m.total + ' places' + (m.first ? ' · ' + m.first + ' en 1re' : '') + '</span>' : '') +
-          (ctx.template && scan.mode !== 'catalog' ? '<span class="plr-badge" style="background:#fff1d6;color:#8a5a00">plan type (SNCF n\'a pas fourni le plan)</span>' : (m && !ctx.matExact ? '<span class="plr-badge">variante proche</span>' : '')) + '</div>';
+        h += '<div class="plr-head"><b>' + esc(m ? m.name : 'Rame') + '</b>' + (m ? '<span class="plr-badge num">' + m.total + ' places' + (m.first ? ' · ' + m.first + ' en 1re' : '') + '</span>' : '') +
+          (ctx.template && scan.mode !== 'catalog' ? '<span class="plr-badge w">plan type, SNCF n\'a pas fourni le plan</span>' : (m && !ctx.matExact ? '<span class="plr-badge">variante proche</span>' : '')) + '</div>';
         h += trainStrip(layout, scan, cur, m);
-        h += '<div class="plr-dir">' + dirLabel() + '</div>';
-        h += '<div class="plr-info">' + infoHtml() + '</div>';
-        h += '<div class="plr-view"><button class="plr-chip' + (!mode3d ? ' on' : '') + '" data-v3="0">Plan 2D</button><button class="plr-chip' + (mode3d ? ' on' : '') + '" data-v3="1">Vue 3D</button></div>';
+        h += dirLabel();
+        h += '<div class="plr-card plr-infocard">' + infoHtml() + '</div>';
+        h += '<div class="plr-tools"><div class="plr-seg"><button class="' + (!mode3d ? 'on' : '') + '" data-v3="0">Plan</button><button class="' + (mode3d ? 'on' : '') + '" data-v3="1">Vue 3D</button></div></div>';
         if (co && !co.decks.length) h += '<div class="plr-decks">' + barSvg() + '</div>';
         else if (co && mode3d && G.PL3D) {
           const two = co.decks.length > 1;
@@ -459,7 +485,7 @@
           (scan.mode === 'map' && !ctx.template ? '<span><i style="background:' + COL.occ + '"></i>Occupée</span>' : '<span><i style="background:' + COL.unk + ';border:1px solid ' + COL.unkS + '"></i>Non sondée</span>') +
           '<span><i style="background:' + COL.unk1 + ';border:1px solid ' + COL.unk1S + '"></i>1re classe</span><span><i style="background:#7fb6e6"></i>Fenêtre</span><span><i style="background:#f2b134"></i>Porte</span></div>';
       } else {
-        h += '<div class="plr-info">' + infoHtml() + '</div>';
+        h += '<div class="plr-card plr-infocard">' + infoHtml() + '</div>';
       }
       if (scan.mode !== 'catalog') h += listHtml();
       if (h3) { const keep = h3.getView(); v3.cam = v3.reset ? null : keep.cam; v3.reset = false; h3.dispose(); h3 = null; }
@@ -469,7 +495,7 @@
         try {
           h3 = G.PL3D.mount(host, { scan, coach: co, freeSet, mat: ctx.mat, selKey, view: { stacked: v3.stacked, allNums: v3.allNums, cam: v3.cam },
             seatClass: (deck, num) => seatClass(co, deck, num, ctx.mat),
-            onSelect: (k) => { selKey = k; const inf = wrap.querySelector('.plr-info'); if (inf) inf.innerHTML = infoHtml(); } });
+            onSelect: (k) => { selKey = k; const inf = wrap.querySelector('.plr-infocard'); if (inf) inf.innerHTML = infoHtml(); } });
         } catch (err) { host.innerHTML = '<div class="plr-note">Vue 3D indisponible sur cet appareil (' + esc(err.message) + ').</div>'; }
       }
       if (mode3d && !G.PL3D) bind3d();
@@ -519,7 +545,9 @@
     return { destroy() { if (h3) { h3.dispose(); h3 = null; } root.innerHTML = ''; } };
   }
 
-  const API = { parseCells, analyzeDeck, seatIndex, seatInfo, freeList, summary, render, CSS, normNum, identify, guessMaterial, sigOf };
+  function strip(m) { const L = { coaches: m.coaches }; const html = trainStrip(L, { free: [], train: { label: m.operator } }, null, m); return html.replace(/^<div class="plr-strip">/, '').replace(/<\/div>$/, ''); }
+
+  const API = { strip, parseCells, analyzeDeck, seatIndex, seatInfo, freeList, summary, render, CSS, normNum, identify, guessMaterial, sigOf };
   G.PLR = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })(typeof globalThis !== 'undefined' ? globalThis : window);

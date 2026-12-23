@@ -278,35 +278,51 @@
     host.style.cssText = 'all:initial;position:fixed;z-index:2147483647;inset:auto 0 0 auto';
     shadow = host.attachShadow({ mode: 'open' });
     shadow.innerHTML = '<style>' + (window.PLR ? window.PLR.CSS : '') + `
-      .fab{position:fixed;right:14px;bottom:96px;width:58px;height:58px;border-radius:50%;border:0;background:#0b3d91;color:#fff;font:700 13px system-ui;box-shadow:0 4px 14px rgba(0,0,0,.35);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
-      .fab small{font-size:9px;font-weight:600;opacity:.9}
-      .fab.ready{background:#18a058}
-      .pan{position:fixed;inset:0;background:#f5f7fb;display:none;flex-direction:column;font:14px/1.4 system-ui,Roboto,sans-serif;color:#13233a}
-      .pan.on{display:flex}
-      .hd{display:flex;align-items:center;gap:8px;padding:12px 14px;background:#0b3d91;color:#fff}
-      .hd b{flex:1;font-size:16px}
-      .hd button{background:rgba(255,255,255,.15);color:#fff;border:0;border-radius:10px;padding:7px 11px;font-size:14px}
-      .bd{flex:1;overflow:auto;padding:12px 14px 40px}
-      .tr{display:block;width:100%;text-align:left;border:1px solid #dde4ee;background:#fff;border-radius:12px;padding:10px 12px;margin-bottom:8px;font:inherit;color:inherit}
-      .tr b{font-size:16px}.tr small{color:#51627a}
-      .bad{display:inline-block;font-size:11px;border-radius:8px;padding:1px 6px;margin-left:4px;background:#eef2f7}
-      .bad.g{background:#dcf5e7;color:#0a6a35}
-      .opt{background:#fff;border:1px solid #dde4ee;border-radius:12px;padding:10px 12px;margin-bottom:10px}
-      .opt h3{margin:0 0 6px;font-size:13px;color:#51627a;text-transform:uppercase;letter-spacing:.04em}
+      :host{--ease:cubic-bezier(.23,1,.32,1);--drawer:cubic-bezier(.32,.72,0,1)}
+      *{-webkit-tap-highlight-color:transparent;box-sizing:border-box}
+      button,label{touch-action:manipulation;user-select:none;-webkit-user-select:none;cursor:pointer}
+      .fab{position:fixed;right:14px;bottom:calc(96px + env(safe-area-inset-bottom));width:60px;height:60px;border-radius:20px;border:0;background:#0b3d91;color:#fff;font:700 12px system-ui;box-shadow:0 6px 20px rgba(11,61,145,.35),0 1px 3px rgba(0,0,0,.2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;transition:transform 160ms var(--ease),background-color 200ms ease}
+      .fab:active{transform:scale(.94)}
+      .fab small{font-size:10px;font-weight:650;opacity:.95}
+      .fab.ready{background:#16a05d;box-shadow:0 6px 20px rgba(22,160,93,.38),0 1px 3px rgba(0,0,0,.2)}
+      .scrim{position:fixed;inset:0;background:rgba(10,20,35,.42);opacity:0;pointer-events:none;transition:opacity 220ms ease}
+      .scrim.on{opacity:1;pointer-events:auto}
+      .pan{position:fixed;left:0;right:0;bottom:0;top:max(28px,env(safe-area-inset-top));background:#f4f5f8;display:flex;flex-direction:column;font:14px/1.4 system-ui,-apple-system,Roboto,sans-serif;color:#0f1b2d;border-radius:20px 20px 0 0;box-shadow:0 -10px 40px rgba(10,20,35,.18);transform:translateY(100%);visibility:hidden;transition:transform 220ms var(--ease),visibility 0s 220ms}
+      .pan.on{transform:none;visibility:visible;transition:transform 320ms var(--drawer),visibility 0s}
+      .grab{width:38px;height:5px;border-radius:3px;background:#cfd5de;margin:8px auto 0}
+      .hd{display:flex;align-items:center;gap:8px;padding:8px 12px 10px;border-bottom:1px solid #e3e7ee}
+      .hd b{flex:1;font-size:16px;letter-spacing:-.01em;text-align:center}
+      .hd button{width:36px;height:36px;border:0;border-radius:12px;background:#e9edf3;color:#0f1b2d;font-size:18px;line-height:1;display:grid;place-items:center;transition:transform 160ms var(--ease)}
+      .hd button:active{transform:scale(.92)}
+      .bd{flex:1;overflow:auto;overscroll-behavior:contain;padding:14px 14px calc(40px + env(safe-area-inset-bottom))}
+      .tr{display:block;width:100%;text-align:left;border:1px solid #e3e7ee;background:#fff;border-radius:16px;padding:12px 14px;margin-bottom:10px;font:inherit;color:inherit;box-shadow:0 1px 2px rgba(15,27,45,.04);transition:transform 160ms var(--ease)}
+      .tr:active:not([disabled]){transform:scale(.98)}
+      .tr b{font-size:17px;font-variant-numeric:tabular-nums}.tr small{color:#5b6779}
+      .bad{display:inline-block;font-size:11.5px;font-weight:600;border-radius:999px;padding:2px 8px;margin:6px 4px 0 0;background:#eef1f5;color:#5b6779}
+      .bad.g{background:#e3f6ec;color:#0b6e3f}
+      .opt{background:#fff;border:1px solid #e3e7ee;border-radius:16px;padding:12px 14px;margin-bottom:10px}
+      .opt h3{margin:0 0 8px;font-size:12px;color:#5b6779;text-transform:uppercase;letter-spacing:.05em}
       .seg{display:flex;flex-wrap:wrap;gap:6px}
-      .seg label{border:1px solid #c9d3e0;border-radius:16px;padding:6px 11px;background:#fff}
+      .seg label{border:1px solid #e3e7ee;border-radius:999px;padding:7px 12px;background:#fff;font-weight:600;font-size:13.5px;transition:transform 160ms var(--ease),background-color 200ms ease,color 200ms ease}
+      .seg label:active{transform:scale(.96)}
       .seg input{display:none}
       .seg label:has(input:checked){background:#0b3d91;color:#fff;border-color:#0b3d91}
-      .go{width:100%;border:0;border-radius:12px;background:#18a058;color:#fff;font:700 16px system-ui;padding:13px;margin-top:4px}
-      .sec{width:100%;border:1px solid #c9d3e0;border-radius:12px;background:#fff;color:#0b3d91;font:600 14px system-ui;padding:11px;margin-top:8px;text-decoration:none;display:block;text-align:center}
-      .log{font-size:13px;color:#13233a;background:#fff;border-radius:12px;padding:10px 12px;border:1px solid #dde4ee;white-space:pre-line}
-      .warn{font-size:12px;color:#7a5a00;background:#fff6db;border-radius:10px;padding:8px 10px;margin:8px 0}
-      .ttl{font-size:16px;font-weight:700;margin:2px 0 2px}.sub{color:#51627a;font-size:13px;margin-bottom:8px}
-    </style><button class="fab" title="Places libres"><span>🪑</span><small>Places</small></button>
-    <div class="pan"><div class="hd"><button data-x="back">‹</button><b>Places libres · bêta</b><button data-x="close">✕</button></div><div class="bd"></div></div>`;
+      .go{width:100%;border:0;border-radius:14px;background:#16a05d;color:#fff;font:700 16px system-ui;padding:14px;margin-top:4px;box-shadow:0 4px 14px rgba(22,160,93,.3);transition:transform 160ms var(--ease)}
+      .go:active{transform:scale(.97)}
+      .sec{width:100%;border:1px solid #e3e7ee;border-radius:14px;background:#fff;color:#0b3d91;font:600 14px system-ui;padding:12px;margin-top:8px;text-decoration:none;display:block;text-align:center;transition:transform 160ms var(--ease)}
+      .sec:active{transform:scale(.97)}
+      .log{font-size:14px;color:#0f1b2d;background:#fff;border-radius:16px;padding:12px 14px;border:1px solid #e3e7ee;white-space:pre-line}
+      .warn{font-size:13px;color:#8a5200;background:#fff3dc;border-radius:12px;padding:10px 12px;margin:8px 0}
+      .ttl{font-size:17px;font-weight:750;margin:2px 0 2px;font-variant-numeric:tabular-nums}.sub{color:#5b6779;font-size:13px;margin-bottom:10px}
+      @media (prefers-reduced-motion:reduce){.pan,.pan.on{transition:opacity 200ms ease,visibility 0s;transform:none;opacity:0}.pan.on{opacity:1}.fab:active,.tr:active,.go:active,.sec:active,.seg label:active,.hd button:active{transform:none}}
+    </style><button class="fab" title="Places libres" aria-label="Places libres"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v9a2 2 0 0 0 2 2h7l2 5"/><path d="M7 15l-1 5M10 9h6"/></svg><small>Places</small></button>
+    <div class="scrim"></div><div class="pan" role="dialog" aria-label="Places libres"><div class="grab"></div><div class="hd"><button data-x="back" aria-label="Retour">‹</button><b>Places libres</b><button data-x="close" aria-label="Fermer">✕</button></div><div class="bd"></div></div>`;
     fab = shadow.querySelector('.fab'); panel = shadow.querySelector('.pan'); body = shadow.querySelector('.bd');
-    fab.addEventListener('click', () => { panel.classList.add('on'); if (!PL.busy && state.view !== 'result') state.view = 'list'; draw(); });
-    shadow.querySelector('[data-x=close]').addEventListener('click', () => { if (!PL.busy) panel.classList.remove('on'); });
+    const scrim = shadow.querySelector('.scrim');
+    const close = () => { if (PL.busy) return; panel.classList.remove('on'); scrim.classList.remove('on'); };
+    fab.addEventListener('click', () => { panel.classList.add('on'); scrim.classList.add('on'); if (!PL.busy && state.view !== 'result') state.view = 'list'; draw(); });
+    shadow.querySelector('[data-x=close]').addEventListener('click', close);
+    scrim.addEventListener('click', close);
     shadow.querySelector('[data-x=back]').addEventListener('click', () => { if (PL.busy) return; state.view = (state.view === 'result' || state.view === 'err') ? 'opts' : 'list'; draw(); });
     body.addEventListener('click', onClick);
     document.documentElement.appendChild(host);
@@ -317,7 +333,7 @@
 
   function draw() {
     if (state.view === 'list') {
-      if (!PL.search) { body.innerHTML = '<div class="log">Fais une recherche de trajet sur SNCF Connect (gare de départ, arrivée, date), attends les résultats, puis touche à nouveau 🪑.</div>'; return; }
+      if (!PL.search) { body.innerHTML = '<div class="log">Fais une recherche de trajet sur SNCF Connect (gare de départ, arrivée, date), attends les résultats, puis touche à nouveau le bouton Places.</div>'; return; }
       const ps = proposals(PL.search.resp);
       body.innerHTML = '<div class="sub">Trains de ta recherche · touche un train</div>' + ps.map((p, i) => {
         const o2 = offerFor(p, '2'), o1 = offerFor(p, '1');

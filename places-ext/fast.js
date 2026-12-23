@@ -327,7 +327,7 @@
     if (pool == null) return { total, low: total, high: total, byCoach, exact: false, note: 'Pas assez de simulations ciblées pour estimer' };
     const Zs = 1.64, ph = z / m, dd = 1 + Zs * Zs / m, cc = (ph + Zs * Zs / (2 * m)) / dd, hh = (Zs * Math.sqrt(ph * (1 - ph) / m + Zs * Zs / (4 * m * m))) / dd;
     const low = Math.max(known, Math.min(total, Math.round(K0 + Math.max(0, cc - hh) * U)));
-    const high = Math.max(total, Math.round(K0 + (known - K0) + Math.min(1, cc + hh) * U));
+    const high = Math.max(total, Math.round(K0 + Math.min(1, cc + hh) * U));
     return { total, low, high, byCoach, exact: false, note: 'Estimation à partir de ' + m + ' simulations ciblées' };
   }
 

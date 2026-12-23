@@ -165,7 +165,8 @@
   }
 
   function buildPlan(opts, codes) {
-    const plan = [];
+    // D'abord la place que SNCF donnerait à un voyageur sans préférence (cas le plus courant).
+    const plan = [{ pax: 1, choices: opts.deck && codes.decks.includes(opts.deck) ? [opts.deck] : [], ff: !!opts.forward }];
     const sides = (opts.side ? [opts.side] : ['FENETRE', 'COULOIR']).filter((c) => codes.seats.includes(c));
     const decks = (opts.deck ? [opts.deck] : ['HAUT', 'BAS']).filter((c) => codes.decks.includes(c));
     const S = sides.length ? sides : [null], D = decks.length ? decks : [null];

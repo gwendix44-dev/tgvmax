@@ -214,7 +214,10 @@
         pendingSet(pendingGet().concat(r.ids));
         for (const s of r.seats) if (!result.free.some((f) => f.coach === s.coach && normN(f.num) === normN(s.num))) result.free.push(Object.assign({ src: c.src }, s));
       } catch (e) {
-        if (c.src === 'probe') result.notes.push('Simulation ' + (i + 1) + ' refusée : ' + e.message);
+        // « dernières places vendues » = aucune place ne correspond à CETTE préférence : on passe à la suivante.
+        const none = /derni[eè]res places|plus de place|complet|aucune place/i.test(e.message);
+        if (c.src === 'probe' && !none) result.notes.push('Simulation ' + (i + 1) + ' refusée : ' + e.message);
+        if (none && !/robot/i.test(e.message)) { c.refused = (c.refused || 0) + 1; continue; }
         break;
       }
       await sleep(PAUSE_MS);
@@ -258,7 +261,10 @@
         if (opts.complete !== false && nMap) {
           // Essais réels (OUIGO) : ces places sortent surtout sur des demandes de groupe avec une préférence de salle ou de côté.
           const cc = choiceCodes(off);
-          const prefs = ['BAS', 'HAUT'].filter((c) => cc.decks.includes(c)).concat(['COULOIR', 'FENETRE'].filter((c) => cc.seats.includes(c)));
+          // OUIGO n'annonce pas ses préférences mais les accepte : on les déduit du plan (salles haute et basse).
+          const duplex = layout.coaches.some((co) => co.decks.some((d) => d.t === 'T'));
+          const prefs = cc.has ? ['BAS', 'HAUT'].filter((c) => cc.decks.includes(c)).concat(['COULOIR', 'FENETRE'].filter((c) => cc.seats.includes(c)))
+            : (duplex ? ['BAS', 'HAUT'] : []).concat(['COULOIR', 'FENETRE']);
           const xplan = (prefs.length ? prefs : ['']).slice(0, 4).map((c) => ({ pax: 4, choices: c ? [c] : [], ff: false }));
           await runPlan(xplan, { result, itId, travelId, off, number, opts, held, progress, src: 'extra', label: 'Recherche de places hors plan' });
         }

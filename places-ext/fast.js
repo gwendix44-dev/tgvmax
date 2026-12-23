@@ -74,7 +74,7 @@
   /* ---------- Sondage rapide ---------- */
   async function fast(q, progress) {
     const T0 = Date.now(), budget = q.budget || 20000, maxHeld = q.maxHeld || 80;
-    const until = T0 + budget - 4500;                       // garde ~4,5 s pour vider le panier
+    const until = T0 + budget - 5000;                       // garde ~5 s pour vider le panier
     const say = (m, pct) => { try { progress && progress(m, pct == null ? Math.min(0.97, (Date.now() - T0) / budget) : pct); } catch (e) { /* */ } };
     const from = await placeOf(q.from), to = await placeOf(q.to);
     say('Recherche du train…');
@@ -97,7 +97,7 @@
       say('Lecture du plan…');
       try { const L = await t.getLayout(itMain, mapOffer); result.layout = L.layout; result.forward = L.dirHint || null; } catch (e) { /* plan indisponible */ }
     }
-    const fromMap = mapOffer === off && result.layout;
+    const fromMap = mapOffer === off && result.layout && !q.forceProbe;
     const key = (c, n) => String(c) + '|' + normN(n);
     const freeKeys = new Set();
     const add = (s, src) => { const k = key(s.coach, s.num); if (freeKeys.has(k)) return false; freeKeys.add(k); result.free.push(Object.assign({ src }, s, { num: normN(s.num) })); return true; };
@@ -105,6 +105,7 @@
       result.mode = 'map';
       for (const co of result.layout.coaches) for (const d of co.decks) for (const c of d.cells.split(';')) { const x = c.split(','); if (x[4] === 'SEAT' && x[6] && x[7] === '1') add({ coach: co.n, num: x[6], desc: '' }, 'map'); }
     } else result.mode = 'probe';
+    if (q.forceProbe && mapOffer === off && result.layout) { let n = 0; for (const co of result.layout.coaches) for (const d of co.decks) for (const c of d.cells.split(';')) { const x = c.split(','); if (x[4] === 'SEAT' && x[6] && x[7] === '1') n++; } result.truth = n; }
     const nMap = result.free.length;
 
     // Cibles « à côté d'un proche » : chaque zone de chaque voiture de la classe, dans un ordre qui alterne les voitures
@@ -213,8 +214,8 @@
     let left = ids.slice();
     for (let round = 0; round < 2 && left.length; round++) {
       const next = [];
-      for (let i = 0; i < left.length; i += 6) {
-        const part = left.slice(i, i + 6);
+      for (let i = 0; i < left.length; i += 12) {
+        const part = left.slice(i, i + 12);
         const rs = await Promise.all(part.map((id) => t.api('DELETE', '/bff/api/v1/carts/travels/' + id, null).then((r) => r.st === 200 || r.st === 404).catch(() => false)));
         part.forEach((id, j) => { if (!rs[j]) next.push(id); });
       }

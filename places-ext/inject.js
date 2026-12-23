@@ -256,7 +256,11 @@
         }
         const nMap = result.free.length;
         if (opts.complete !== false && nMap) {
-          await runPlan([{ pax: 9, choices: [], ff: false }, { pax: 7, choices: [], ff: false }], { result, itId, travelId, off, number, opts, held, progress, src: 'extra', label: 'Recherche de places hors plan' });
+          // Essais réels (OUIGO) : ces places sortent surtout sur des demandes de groupe avec une préférence de salle ou de côté.
+          const cc = choiceCodes(off);
+          const prefs = ['BAS', 'HAUT'].filter((c) => cc.decks.includes(c)).concat(['COULOIR', 'FENETRE'].filter((c) => cc.seats.includes(c)));
+          const xplan = (prefs.length ? prefs : ['']).slice(0, 4).map((c) => ({ pax: 4, choices: c ? [c] : [], ff: false }));
+          await runPlan(xplan, { result, itId, travelId, off, number, opts, held, progress, src: 'extra', label: 'Recherche de places hors plan' });
         }
         const extra = result.free.length - nMap;
         applyDir(result, hint);

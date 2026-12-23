@@ -13,6 +13,6 @@ writeFileSync(ext + 'fonts.js', '/* Polices Barlow (SIL Open Font License) */\nw
 const m = JSON.parse(readFileSync(ext + 'manifest.json'));
 const out = new URL('../places/places-libres.xpi', import.meta.url).pathname;
 try { execFileSync('rm', ['-f', out]); } catch { /* */ }
-execFileSync('zip', ['-X', '-q', '-r', out, 'manifest.json', 'fonts.js', 'materials.js', 'three.bundle.js', 'view3d.js', 'render.js', 'inject.js', 'bridge.js', 'pwa-bridge.js', 'icon-48.png', 'icon-96.png'], { cwd: ext });
+execFileSync('zip', ['-X', '-q', '-r', out, 'manifest.json', 'fonts.js', 'materials.js', 'three.bundle.js', 'view3d.js', 'render.js', 'inject.js', 'fast.js', 'panel.js', 'background.js', 'bridge.js', 'pwa-bridge.js', 'icon-48.png', 'icon-96.png'], { cwd: ext });
 writeFileSync(new URL('../places/version.json', import.meta.url), JSON.stringify({ version: m.version }) + '\n');
 console.log('places-libres.xpi', m.version);

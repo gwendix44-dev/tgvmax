@@ -252,7 +252,9 @@
       const d = gr < 0 ? 30 : Math.max(1, Math.abs(gr - tr));
       (dens[s.target.coach] = dens[s.target.coach] || []).push(d);
     }
-    const pOf = (l) => Math.min(1, l.length / l.reduce((a, b) => a + b, 0));
+    // Modèle : en partant de la place visée, SNCF parcourt les places voisines des deux côtés jusqu'à une libre.
+    // Avec une proportion f de places libres, l'écart moyen d vérifie f ≈ 1 / (2d − 1).
+    const pOf = (l) => Math.min(1, l.length / l.reduce((a, d) => a + (2 * d - 1), 0));
     const ps = Object.values(dens).map(pOf);
     const pAvg = ps.length ? ps.reduce((a, b) => a + b, 0) / ps.length : null;
     for (const [c, nums] of seatsByCoach) {

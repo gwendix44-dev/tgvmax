@@ -172,6 +172,7 @@
     unk: '#e9ecea', unkS: '#cdd4d0', unkB: '#bac3be',
     unk1: '#efe8da', unk1S: '#d6c9ad', unk1B: '#bba985',
     occ: '#d5dad7', occS: '#bec5c1', occB: '#a8b0ac',
+    dim: '#d6f1e2', dimS: '#8fd3ad', dimB: '#a8dcbf',
   };
 
   /* ---------- Frise du train ---------- */
@@ -213,7 +214,7 @@
   const U = 30, V = 27, P = 9;
   function seatState(scan, co, s, freeSet, cls) {
     const k = co.n + '|' + s.num;
-    if (freeSet.has(k)) return 'free';
+    if (freeSet.has(k)) return scan._dim && scan._dim.has(k) ? 'dim' : 'free';
     if (scan.mode === 'map' && String(cls) === String(scan.cls) && !scan._template) return 'occ';
     return cls === '1' ? 'unk1' : 'unk';
   }
@@ -387,6 +388,10 @@
 .plr-legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--ink2);margin:12px 0 4px}
 .plr-legend i{display:inline-block;width:10px;height:10px;border-radius:2px;vertical-align:-1px;margin-right:6px}
 .plr-list{padding:16px 0 0;border-top:1px solid var(--line);margin-top:12px}
+.plr-filt{padding:16px 0 6px;border-bottom:1px solid var(--line)}
+.plr-est{display:flex;align-items:center;gap:14px;padding:4px 0 14px}
+.plr-big{font:800 44px/1 "Barlow Condensed","PL Barlow Condensed",sans-serif;color:var(--go-ink);white-space:nowrap}
+.plr-est .plr-it b em{color:var(--ink3);font-weight:500;margin-left:4px}
 .plr-row{display:flex;align-items:center;gap:14px;width:100%;border:0;border-bottom:1px solid var(--line);background:none;padding:12px 0;transition:transform 160ms var(--ease)}
 .plr-row:active{transform:scale(.985)}
 .plr-row svg{flex:none;color:var(--ink3)}
@@ -442,9 +447,7 @@
         '<div class="plr-hint">Le haut du plan est côté voiture 1. Le petit triangle marque les sièges tournés vers l\'avant.</div></section>';
     }
 
-    function listHtml() {
-      let items = freeList(scan);
-      const want = (i) => {
+    const want = (i) => {
         for (const f of filters) {
           if (f === 'Fenêtre' && i.side !== 'Fenêtre') return false;
           if (f === 'Couloir' && i.side !== 'Couloir') return false;
@@ -456,10 +459,25 @@
         }
         return true;
       };
-      items = items.filter(want).sort((a, b) => (+a.coach - +b.coach) || (+a.num - +b.num));
+    function filterBar() {
       const lab = { Sens: 'Sens de la marche', Haute: 'Salle haute', Basse: 'Salle basse' };
-      const chips = ['Fenêtre', 'Couloir', 'Sens', 'Carré', 'Isolé', 'Haute', 'Basse'].map((f) => '<button class="plr-chip' + (filters.has(f) ? ' on' : '') + '" data-f="' + f + '">' + (lab[f] || f) + '</button>').join('');
-      let h = '<section class="plr-list"><div class="plr-lbl">Places libres<span class="num">' + items.length + (filters.size ? ' sur ' + (scan.free || []).length : '') + '</span></div><div class="plr-tabs">' + chips + '</div>';
+      const all = freeList(scan), n = all.filter(want).length;
+      const chips = ['Fenêtre', 'Couloir', 'Sens', 'Haute', 'Basse', 'Carré', 'Isolé'].map((f) => '<button class="plr-chip' + (filters.has(f) ? ' on' : '') + '" data-f="' + f + '">' + (lab[f] || f) + '</button>').join('');
+      return '<section class="plr-filt"><div class="plr-lbl">Filtrer<span class="num">' + (filters.size ? n + ' place' + (n > 1 ? 's' : '') + ' sur ' + all.length : all.length + ' place' + (all.length > 1 ? 's' : '') + ' libre' + (all.length > 1 ? 's' : '')) + '</span></div><div class="plr-tabs">' + chips + '</div>' +
+        (filters.has('Sens') && !(scan.forwardManual || scan.forward) ? '<div class="plr-hint">Indique d\'abord si la voiture 1 est en tête ou en queue.</div>' : '') + '</section>';
+    }
+    function estHtml() {
+      const e = scan.est;
+      if (!e) return '';
+      const conf = (scan.free || []).length;
+      return '<section class="plr-est"><div class="plr-big">' + (e.exact ? '' : '≈ ') + e.total + '</div><div class="plr-it"><b>' + (e.exact ? 'places libres' : 'places libres estimées') + (e.exact ? '' : ' <em>(' + e.low + ' à ' + e.high + ')</em>') + '</b><small>' +
+        esc(e.exact ? e.note : conf + ' confirmées par ' + ((scan.stats && scan.stats.sims) || '?') + ' simulations · ' + e.note.toLowerCase()) + '</small></div></section>';
+    }
+
+    function listHtml() {
+      let items = freeList(scan);
+      items = items.filter(want).sort((a, b) => (+a.coach - +b.coach) || (+a.num - +b.num));
+      let h = '<section class="plr-list"><div class="plr-lbl">Places libres<span class="num">' + items.length + (filters.size ? ' sur ' + (scan.free || []).length : '') + '</span></div>';
       if (!items.length) h += '<div class="plr-note">Aucune place libre connue avec ces critères.</div>';
       for (const i of items) {
         const sub = [i.side, i.sens === 'Sens de la marche' ? 'vers l\'avant' : i.sens ? 'dos à la marche' : '', i.group, i.cls === '1' ? '1re classe' : ''].filter(Boolean).map(esc).join(' · ');
@@ -482,12 +500,15 @@
 
     function draw() {
       const co = coaches.find((c) => String(c.n) === String(cur));
+      scan._dim = null;
+      if (filters.size) { scan._dim = new Set(); for (const i of freeList(scan)) if (!want(i)) scan._dim.add(String(i.coach) + '|' + normNum(i.num)); }
       let h = '';
       if (coaches.length) {
         const m = ctx.mat;
         if (!opts.noHead) h += '<div class="plr-head"><b>' + esc(m ? m.name : 'Rame') + '</b><span>' + [m ? m.total + ' places' + (m.first ? ', dont ' + m.first + ' en 1re' : '') : '', ctx.template && scan.mode !== 'catalog' ? 'plan type, SNCF ne fournit pas le plan' : (m && !ctx.matExact ? 'variante proche' : '')].filter(Boolean).map(esc).join(' · ') + '</span></div>';
+        h += estHtml();
         h += trainStrip(layout, scan, cur, m);
-        if (scan.mode !== 'catalog') h += dirLabel();
+        if (scan.mode !== 'catalog') h += dirLabel() + filterBar();
         h += '<div class="plr-infocard">' + infoHtml() + '</div>';
         h += '<div class="plr-tools"><div class="plr-lbl">Voiture ' + esc(cur) + '<span>' + (co && co.decks.length > 1 ? co.decks.length + ' salles' : '') + '</span></div><div class="plr-seg sm">' + '<button class="' + (!mode3d ? 'on' : '') + '" data-v3="0">Plan</button><button class="' + (mode3d ? 'on' : '') + '" data-v3="1">3D</button><i class="plr-thumb"></i></div></div>';
         if (co && !co.decks.length) h += co.nomap ? '<div class="plr-note">SNCF ne fournit pas le plan de cette voiture. Ses places libres trouvées sont dans la liste ci-dessous.</div>' : '<div class="plr-decks">' + barSvg() + '</div>';
@@ -506,6 +527,7 @@
           (scan.mode === 'map' && !ctx.template ? '<span><i style="background:' + COL.occ + '"></i>Occupée</span>' : '<span><i style="background:' + COL.unk + ';border:1px solid ' + COL.unkS + '"></i>Non sondée</span>') +
           '<span><i style="background:' + COL.unk1 + ';border:1px solid ' + COL.unk1S + '"></i>1re classe</span><span><i style="background:#8fb9d6"></i>Fenêtre</span><span><i style="background:#f2b134"></i>Porte</span></div>';
       } else {
+        h += estHtml() + filterBar();
         h += '<div class="plr-infocard">' + infoHtml() + '</div>';
       }
       if (scan.mode !== 'catalog') h += listHtml();

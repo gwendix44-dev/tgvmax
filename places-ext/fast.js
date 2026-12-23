@@ -99,8 +99,8 @@
     }
     const fromMap = mapOffer === off && result.layout && !q.forceProbe;
     const key = (c, n) => String(c) + '|' + normN(n);
-    const freeKeys = new Set();
-    const add = (s, src) => { const k = key(s.coach, s.num); if (freeKeys.has(k)) return false; freeKeys.add(k); result.free.push(Object.assign({ src }, s, { num: normN(s.num) })); return true; };
+    const freeKeys = new Set(), knownIn = {};
+    const add = (s, src) => { const k = key(s.coach, s.num); if (freeKeys.has(k)) return false; freeKeys.add(k); knownIn[String(s.coach)] = (knownIn[String(s.coach)] || 0) + 1; result.free.push(Object.assign({ src }, s, { num: normN(s.num) })); return true; };
     if (fromMap) {
       result.mode = 'map';
       for (const co of result.layout.coaches) for (const d of co.decks) for (const c of d.cells.split(';')) { const x = c.split(','); if (x[4] === 'SEAT' && x[6] && x[7] === '1') add({ coach: co.n, num: x[6], desc: '' }, 'map'); }
@@ -209,7 +209,7 @@
       }
     }
     let ti = 0;
-    const pickTarget = () => { while (ti < targets.length) { const tg = targets[ti++]; if (!freeKeys.has(key(tg.coach, tg.num)) || fromMap) return { sel: { selectedCloseToPlacementMode: { coachNumber: tg.coach, seatNumber: tg.num } }, src: 'probe', target: tg }; } return null; };
+    const pickTarget = () => { while (ti < targets.length) { const tg = targets[ti++]; if (!freeKeys.has(key(tg.coach, tg.num)) || fromMap) return { sel: { selectedCloseToPlacementMode: { coachNumber: tg.coach, seatNumber: tg.num } }, src: 'probe', target: Object.assign({ k0: knownIn[String(tg.coach)] || 0 }, tg) }; } return null; };
     const pool = prefPool.slice();
     let pi = 0;
     const pickPref = (paxTag) => () => { if (!pool.length || (q.release && pi >= pool.length)) return null; const c = pool[pi++ % pool.length]; return { sel: { selectedPreferencesPlacementMode: { berthLevelChoices: [], placementChoices: [c], facingForward: false } }, src: fromMap ? 'extra' : 'probe', onRefuse: () => { const i = pool.indexOf(c); if (i >= 0 && paxTag === 1) pool.splice(i, 1); } }; };
@@ -305,13 +305,19 @@
     const m = Object.values(tried).reduce((a, b) => a + b, 0), z = Object.values(hit).reduce((a, b) => a + b, 0);
     const pool = m ? (z + 0.5) / (m + 1) : null, A = 2;
     let U = 0;
+    // Les places visées étaient inconnues au moment du tir : la proportion s'applique aux places
+    // inconnues à ce moment-là (k0), pas à celles qui restent inconnues à la fin.
+    const k0s = {};
+    for (const s of samples) if (!s.heldNear) (k0s[s.target.coach] = k0s[s.target.coach] || []).push(s.target.k0 || 0);
+    let K0 = 0;
     for (const [c, nums] of seatsByCoach) {
       const n = nums.length, cf = Math.min(n, conf[c] || 0), nc = tried[c] || 0;
+      const k0 = k0s[c] ? Math.min(cf, Math.round(k0s[c].reduce((a, b) => a + b, 0) / k0s[c].length)) : cf;
       let est = cf;
       if (pool != null) {
-        const pc = ((hit[c] || 0) + A * pool) / (nc + A), u = n - cf;
-        est = Math.round(cf + pc * u);
-        U += u;
+        const pc = ((hit[c] || 0) + A * pool) / (nc + A), u = n - k0;
+        est = Math.max(cf, Math.round(k0 + pc * u));
+        U += u; K0 += k0;
       }
       byCoach[c] = { est, conf: conf[c] || 0, seats: n, sampled: nc };
       total += est; known += conf[c] || 0;
@@ -320,8 +326,8 @@
     // Fourchette : intervalle de Wilson (90 %) sur la proportion de places visées rendues libres.
     if (pool == null) return { total, low: total, high: total, byCoach, exact: false, note: 'Pas assez de simulations ciblées pour estimer' };
     const Zs = 1.64, ph = z / m, dd = 1 + Zs * Zs / m, cc = (ph + Zs * Zs / (2 * m)) / dd, hh = (Zs * Math.sqrt(ph * (1 - ph) / m + Zs * Zs / (4 * m * m))) / dd;
-    const low = Math.max(known, Math.min(total, Math.round(known + Math.max(0, cc - hh) * U)));
-    const high = Math.max(total, Math.round(known + Math.min(1, cc + hh) * U));
+    const low = Math.max(known, Math.min(total, Math.round(K0 + Math.max(0, cc - hh) * U)));
+    const high = Math.max(total, Math.round(K0 + (known - K0) + Math.min(1, cc + hh) * U));
     return { total, low, high, byCoach, exact: false, note: 'Estimation à partir de ' + m + ' simulations ciblées' };
   }
 

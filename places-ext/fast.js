@@ -230,7 +230,7 @@
       jobs.push(worker('p1', 1, () => first() || (closeTo && !fromMap ? pickTarget() : null)));
       jobs.push(worker('p2', 2, queue(base.map(pref))));
       jobs.push(worker('p4', 4, queue(four.map(pref))));
-      if (closeTo && targets.length && !fromMap) jobs.push(worker('close', 1, pickTarget), worker('close', 1, pickTarget));
+      if (closeTo && targets.length && !fromMap) jobs.push(worker('close', 1, pickTarget), worker('close', 1, pickTarget), worker('close', 1, pickTarget));
       await Promise.all(jobs);
       jobs.length = 0;
       // Temps restant : groupes de 3, 6 et 8 (les petits trains épuisent vite les demandes courantes).
@@ -303,22 +303,26 @@
       if (String(s.got.coach) === c && String(+s.got.num) === String(+s.target.num)) hit[c] = (hit[c] || 0) + 1;
     }
     const m = Object.values(tried).reduce((a, b) => a + b, 0), z = Object.values(hit).reduce((a, b) => a + b, 0);
-    const pool = m ? z / m : null, A = 2;
-    let v = 0;
+    const pool = m ? (z + 0.5) / (m + 1) : null, A = 2;
+    let U = 0;
     for (const [c, nums] of seatsByCoach) {
       const n = nums.length, cf = Math.min(n, conf[c] || 0), nc = tried[c] || 0;
       let est = cf;
       if (pool != null) {
         const pc = ((hit[c] || 0) + A * pool) / (nc + A), u = n - cf;
         est = Math.round(cf + pc * u);
-        v += (u * u * pc * (1 - pc)) / (nc + A + 1);
+        U += u;
       }
       byCoach[c] = { est, conf: conf[c] || 0, seats: n, sampled: nc };
       total += est; known += conf[c] || 0;
     }
     for (const c of Object.keys(conf)) if (!byCoach[c]) { byCoach[c] = { est: conf[c], conf: conf[c], seats: 0, sampled: 0 }; total += conf[c]; known += conf[c]; }
-    const spread = pool == null ? 0 : Math.round(1.64 * Math.sqrt(v) + 0.1 * total);
-    return { total, low: Math.max(known, total - spread), high: total + Math.max(spread, pool == null ? 0 : 3), byCoach, exact: false, note: m ? 'Estimation à partir de ' + m + ' simulations ciblées' : 'Pas assez de simulations ciblées pour estimer' };
+    // Fourchette : intervalle de Wilson (90 %) sur la proportion de places visées rendues libres.
+    if (pool == null) return { total, low: total, high: total, byCoach, exact: false, note: 'Pas assez de simulations ciblées pour estimer' };
+    const Zs = 1.64, ph = z / m, dd = 1 + Zs * Zs / m, cc = (ph + Zs * Zs / (2 * m)) / dd, hh = (Zs * Math.sqrt(ph * (1 - ph) / m + Zs * Zs / (4 * m * m))) / dd;
+    const low = Math.max(known, Math.min(total, Math.round(known + Math.max(0, cc - hh) * U)));
+    const high = Math.max(total, Math.round(known + Math.min(1, cc + hh) * U));
+    return { total, low, high, byCoach, exact: false, note: 'Estimation à partir de ' + m + ' simulations ciblées' };
   }
 
   P.fast = fast; P.trains = trains; P.places = places; P.searchAt = search;

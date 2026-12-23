@@ -374,7 +374,8 @@
       from = detail.from; to = detail.to;
     }
     say('Recherche du train…');
-    const r = await trains({ from, to, date: q.date, time: q.time || '00:00', no: q.no });
+    const t0 = q.time || (detail && /^\d\d:\d\d$/.test(detail.stops[0].time) && !q.from ? detail.stops[0].time : '00:00');
+    const r = await trains({ from, to, date: q.date, time: t0, no: q.no });
     const b = r.list.find((x) => x.no === String(q.no));
     if (!b && detail) return { v: 1, info: true, ts: Date.now(), q: { from: r.from.label, to: r.to.label, date: q.date, no: String(q.no) }, train: { no: String(q.no), label: detail.title.replace(/\s*\d+$/, ''), dep: detail.stops[0].time, arr: detail.stops[detail.stops.length - 1].time, from: detail.stops[0].name, to: detail.stops[detail.stops.length - 1].name }, detail, layout: null, forward: null, notes: ['Ce train n\'est pas en vente sur SNCF Connect pour ce trajet : pas de plan des places.'] };
     if (!b) throw new Error('Train ' + q.no + ' introuvable entre ' + r.from.label + ' et ' + r.to.label + ' le ' + q.date + '.');

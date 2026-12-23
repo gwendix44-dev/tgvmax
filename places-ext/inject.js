@@ -161,22 +161,22 @@
     const S = sides.length ? sides : [null], D = decks.length ? decks : [null];
     for (let i = 0; i < opts.depth; i++) {
       const ch = [S[i % S.length], D[Math.floor(i / S.length) % D.length]].filter(Boolean);
-      plan.push({ pax: 1, choices: ch, ff: opts.forward ? true : i < 2 });
+      plan.push({ pax: 1, choices: ch, ff: !!opts.forward });
     }
     if (opts.square && codes.seats.includes('CLUB_QUATRE')) {
-      for (let i = 0; i < (opts.depth > 4 ? 2 : 1); i++) plan.push({ pax: 4, choices: ['CLUB_QUATRE'].concat(opts.deck && codes.decks.includes(opts.deck) ? [opts.deck] : []), ff: false });
+      for (let i = 0; i < (opts.depth > 6 ? 2 : 1); i++) plan.push({ pax: 4, choices: ['CLUB_QUATRE'].concat(opts.deck && codes.decks.includes(opts.deck) ? [opts.deck] : []), ff: false });
     }
     return plan;
   }
 
-  function inferForward(layout, seats, hint) {
-    if (hint) return { dir: hint, votes: 'plan' };
-    const idx = new Map();
-    for (const co of layout ? layout.coaches : []) for (const d of co.decks) for (const s of d.cells.split(';')) { const p = s.split(','); if (p[4] === 'SEAT' && p[6]) idx.set(co.n + '|' + p[6], p[5]); }
-    let e = 0, w = 0;
-    for (const s of seats) if (s.ff) { const a = idx.get(s.coach + '|' + s.num); if (a === 'E') e++; else if (a === 'W') w++; }
-    if (e + w >= 2 && Math.max(e, w) / (e + w) >= 0.75) return { dir: e > w ? 'E' : 'W', votes: e + '/' + w };
-    return { dir: null, votes: e + '/' + w };
+  // SNCF ne donne pas le sens de circulation : on réutilise celui indiqué par l'utilisateur pour ce numéro de train.
+  const DKEY = '__pl_dir';
+  const dirMem = () => { try { return JSON.parse(localStorage.getItem(DKEY) || '{}'); } catch (e) { return {}; } };
+  function rememberDir(sc) { if (!sc || !sc.train || !sc.forwardManual) return; const m = dirMem(); m[sc.train.number] = sc.forwardManual; try { localStorage.setItem(DKEY, JSON.stringify(m)); } catch (e) { /* */ } }
+  function applyDir(sc, hint) {
+    if (hint) { sc.forward = hint; return; }
+    const d = dirMem()[sc.train.number];
+    if (d) { sc.forwardManual = d; sc.forwardSaved = true; }
   }
 
   async function scan(travelId, opts, progress) {
@@ -210,7 +210,7 @@
           const x = s.split(',');
           if (x[4] === 'SEAT' && x[6] && x[7] === '1') result.free.push({ coach: co.n, num: x[6], desc: '', src: 'map' });
         }
-        result.forward = hint;
+        applyDir(result, hint);
         result.notes.push('Plan officiel : toutes les places vendables de la classe sont affichées.');
         return result;
       }
@@ -243,11 +243,9 @@
         }
         await sleep(PAUSE_MS);
       }
-      const fw = inferForward(layout, result.free, hint);
-      result.forward = fw.dir;
+      applyDir(result, hint);
       result.notes.push('Sondage : ' + result.free.length + ' place(s) confirmée(s) libre(s) à ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) + '. Les autres places ne sont pas forcément occupées.');
       if (!layout) result.notes.push('SNCF ne fournit pas le plan de ce train : affichage en liste.');
-      if (!fw.dir) result.notes.push('Sens de la marche non déduit (votes ' + fw.votes + ') : utilise « Indiquer ».');
       return result;
     } finally {
       if (held.length) {
@@ -262,7 +260,7 @@
 
   /* ---------- 3. Interface (bouton flottant + panneau) ---------- */
   let host, shadow, fab, panel, body, state = { view: 'list', sel: null, last: null };
-  const save = (sc) => { try { window.postMessage({ __pl: 'save', scan: JSON.parse(JSON.stringify(sc, (k, v) => (k[0] === '_' ? undefined : v))) }, location.origin); } catch (e) { /* */ } };
+  const save = (sc) => { rememberDir(sc); try { window.postMessage({ __pl: 'save', scan: JSON.parse(JSON.stringify(sc, (k, v) => (k[0] === '_' ? undefined : v))) }, location.origin); } catch (e) { /* */ } };
 
   function ensureUI() {
     if (host || !document.body) return;
@@ -330,7 +328,7 @@
         '<div class="opt"><h3>Classe</h3><div class="seg">' + (o2 ? r('cls', '2', '2de', true) : '') + (o1 ? r('cls', '1', '1re', !o2) : '') + '</div></div>' +
         '<div class="opt"><h3>Ce que tu cherches</h3><div class="seg">' + r('side', '', 'Fenêtre ou couloir', true) + r('side', 'FENETRE', 'Fenêtre') + r('side', 'COULOIR', 'Couloir') + '</div><div class="seg" style="margin-top:6px">' + r('deck', '', 'Salle indifférente', true) + r('deck', 'HAUT', 'Salle haute') + r('deck', 'BAS', 'Salle basse') + '</div>' +
         '<div class="seg" style="margin-top:6px"><label><input type="checkbox" name="fwd" checked>Sens de la marche</label><label><input type="checkbox" name="sq">Carré (4 places)</label></div></div>' +
-        '<div class="opt"><h3>Sondage</h3><div class="seg">' + r('depth', '4', 'Rapide (~10 s)', true) + r('depth', '8', 'Approfondi (~20 s)') + '</div>' +
+        '<div class="opt"><h3>Sondage</h3><div class="seg">' + r('depth', '6', 'Rapide (~15 s)', true) + r('depth', '12', 'Approfondi (~30 s)') + '</div>' +
         '<div class="warn">En 2de sur TGV INOUI / Intercités, SNCF ne montre pas le plan : l\'extension simule quelques réservations (panier, sans paiement), note les places attribuées, puis les retire du panier. Les places trouvées sont libres à l\'instant du sondage.</div></div>' +
         '<button class="go" data-go="1">Trouver les places libres</button>';
       return;
@@ -353,7 +351,7 @@
     if (t.dataset.go) {
       if (state.view === 'result') { state.view = 'opts'; draw(); return; }
       const v = (n) => { const x = body.querySelector('input[name=' + n + ']:checked'); return x ? x.value : ''; };
-      const opts = { cls: v('cls') || '2', side: v('side') || null, deck: v('deck') || null, forward: !!body.querySelector('input[name=fwd]:checked'), square: !!body.querySelector('input[name=sq]:checked'), depth: +v('depth') || 4 };
+      const opts = { cls: v('cls') || '2', side: v('side') || null, deck: v('deck') || null, forward: !!body.querySelector('input[name=fwd]:checked'), square: !!body.querySelector('input[name=sq]:checked'), depth: +v('depth') || 6 };
       state.view = 'run'; state.log = []; draw();
       try {
         const sc = await scan(state.sel.travelId, opts, (m) => { state.log.push(m); draw(); });

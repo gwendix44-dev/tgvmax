@@ -7,8 +7,13 @@
     "data": "node scripts/build-data.mjs",
     "check": "node scripts/check-alerts.mjs",
     "vapid": "node scripts/make-vapid.mjs",
-    "test": "node --test tests/engine.test.mjs"
+    "test": "node --test tests/engine.test.mjs tests/places.test.mjs",
+    "places": "node scripts/build-places-ext.mjs"
   },
-  "dependencies": { "web-push": "^3.6.7" },
-  "engines": { "node": ">=20" }
+  "dependencies": {
+    "web-push": "^3.6.7"
+  },
+  "engines": {
+    "node": ">=20"
+  }
 }

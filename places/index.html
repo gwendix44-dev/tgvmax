@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b3d91">
+<title>Places libres</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root{--bleu:#0b3d91;--vert:#18a058;--fond:#f5f7fb;--txt:#13233a;--gris:#51627a}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--fond);color:var(--txt);font:15px/1.45 system-ui,-apple-system,Roboto,sans-serif}
+  header{background:var(--bleu);color:#fff;padding:14px 16px calc(10px);position:sticky;top:0;z-index:5}
+  header h1{margin:0;font-size:19px}
+  header p{margin:2px 0 0;font-size:12px;opacity:.85}
+  nav{display:flex;gap:6px;margin-top:10px}
+  nav button{flex:1;border:0;border-radius:10px;padding:8px 4px;background:rgba(255,255,255,.14);color:#fff;font:600 14px system-ui}
+  nav button.on{background:#fff;color:var(--bleu)}
+  main{padding:14px 14px 60px;max-width:760px;margin:0 auto}
+  .card{background:#fff;border:1px solid #dde4ee;border-radius:14px;padding:12px 14px;margin-bottom:10px}
+  .scan{display:block;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer}
+  .scan b{font-size:16px}
+  .muted{color:var(--gris);font-size:13px}
+  .pill{display:inline-block;font-size:12px;border-radius:9px;padding:1px 8px;background:#eef2f7;margin-right:4px}
+  .pill.g{background:#dcf5e7;color:#0a6a35}.pill.o{background:#fff1d6;color:#8a5a00}
+  .row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+  .btn{border:1px solid #c9d3e0;background:#fff;color:var(--bleu);border-radius:10px;padding:8px 12px;font:600 14px system-ui;text-decoration:none;display:inline-block}
+  .btn.p{background:var(--vert);border-color:var(--vert);color:#fff}
+  .warn{background:#fff6db;color:#6d5100;border-radius:10px;padding:8px 10px;font-size:13px;margin:8px 0}
+  ol{padding-left:20px}ol li{margin-bottom:10px}
+  code{background:#eef2f7;border-radius:5px;padding:1px 5px;font-size:13px}
+  h2{font-size:17px;margin:4px 0 10px}
+  .back{margin-bottom:10px}
+</style>
+</head>
+<body>
+<header>
+  <h1>🪑 Places libres <span style="font-size:12px;opacity:.8">bêta</span></h1>
+  <p>Plan du train et places libres · TGV INOUI, OUIGO, Intercités</p>
+  <nav><button data-tab="scans" class="on">Mes sondages</button><button data-tab="demo">Exemple</button><button data-tab="install">Installer</button></nav>
+</header>
+<main id="main"></main>
+<script src="render.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

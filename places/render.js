@@ -89,7 +89,7 @@
 .plr-chip.on b{color:#9ff0c0}
 .plr-chip[disabled]{opacity:.45}
 .plr-dir{font-size:13px;margin:2px 0 8px;color:#0b3d91;font-weight:600}
-.plr-dir button{font-size:12px;margin-left:6px;border:1px solid #c9d3e0;background:#fff;border-radius:12px;padding:2px 8px}
+.plr-dir .plr-note{font-weight:400}
 .plr-decks{display:flex;gap:14px;overflow-x:auto;align-items:flex-start}
 .plr-deck h4{margin:0 0 4px;font-size:12px;color:#51627a;text-transform:uppercase;letter-spacing:.04em}
 .plr-grid{display:grid;gap:2px;background:#eef2f7;border:2px solid #b8c4d4;border-radius:14px;padding:6px}
@@ -105,7 +105,7 @@
 .plr-f{background:#d6dde8;font-size:9px}
 .plr-legend{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;color:#51627a;margin:8px 0}
 .plr-legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:4px}
-.plr-info{position:sticky;bottom:0;background:#13233a;color:#fff;border-radius:12px;padding:10px 12px;margin-top:10px;font-size:14px;min-height:20px}
+.plr-info{background:#13233a;color:#fff;border-radius:12px;padding:10px 12px;margin:6px 0 10px;font-size:14px;min-height:20px}
 .plr-list{margin-top:12px}
 .plr-row{display:flex;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid #e1e7ef;border-radius:10px;margin-bottom:6px;background:#fff}
 .plr-row b{font-size:15px}
@@ -133,11 +133,13 @@
     root.innerHTML = '';
     root.appendChild(wrap);
 
+    // Sens de la marche : SNCF ne le fournit pas. Convention du plan : haut = côté voiture 1.
+    // « Voiture 1 en tête » ⇒ le train roule vers le haut du plan ⇒ les sièges tournés vers le haut (W) sont dans le sens de la marche.
     function dirLabel() {
       const f = scan.forwardManual || scan.forward;
-      if (!f) return 'Sens de la marche : inconnu <button data-a="flip">Indiquer ↓</button>';
-      const how = scan.forwardManual ? 'indiqué par toi' : 'déduit du sondage';
-      return (f === 'E' ? '↓' : '↑') + ' Sens de la marche (' + how + ') <button data-a="flip">Inverser</button>';
+      const b = (v, l) => '<button data-a="dir" data-v="' + v + '" class="plr-chip' + (f === v ? ' on' : '') + '">' + l + '</button>';
+      const how = !f ? 'inconnu — indique-le une fois, il sera retenu pour ce train' : (scan.forwardManual ? (scan.forwardSaved ? 'retenu pour ce train' : 'indiqué') : 'fourni par SNCF');
+      return 'Sens de la marche : ' + esc(how) + '<div class="plr-tabs" style="padding-bottom:2px">' + b('W', 'Voiture 1 en tête') + b('E', 'Voiture 1 en queue') + '</div><div class="plr-note">Haut du plan = côté voiture 1. Sièges en jaune ▲▼ = sens de la marche. Si c\'est l\'inverse à bord, touche l\'autre bouton.</div>';
     }
 
     function deckHtml(co, d) {
@@ -206,15 +208,16 @@
         h += '<div class="plr-tabs">' + coaches.map((c) => {
           const n = countFree(c);
           const dis = !c.decks.length;
-          return '<button class="plr-chip' + (String(c.n) === String(cur) ? ' on' : '') + '" data-c="' + esc(c.n) + '"' + (dis ? ' disabled' : '') + '>V' + esc(c.n) + (dis ? ' bar' : '') + (String(c.cls) === '1' ? ' ¹' : '') + (n ? ' <b>' + n + '</b>' : '') + '</button>';
+          return '<button class="plr-chip' + (String(c.n) === String(cur) ? ' on' : '') + '" data-c="' + esc(c.n) + '"' + (dis ? ' disabled' : '') + '>V' + esc(c.n) + (dis ? ' bar' : '') + (n ? ' <b>' + n + '</b>' : '') + '</button>';
         }).join('') + '</div>';
         h += '<div class="plr-dir">' + dirLabel() + '</div>';
+        h += '<div class="plr-info">' + infoHtml() + '</div>';
         if (co) h += '<div class="plr-decks">' + co.decks.map((d) => deckHtml(co, d)).join('') + '</div>';
         h += '<div class="plr-legend"><span><i style="background:#18a058"></i>Libre ' + (scan.mode === 'map' ? '' : 'confirmée') + '</span>' + (scan.mode === 'map' ? '<span><i style="background:#c9ced6"></i>Occupée</span>' : '<span><i style="background:#dfe5ee;border:1px solid #cfd8e4"></i>Non sondée</span>') + '<span>▼▲ orientation du siège' + ((scan.forwardManual || scan.forward) ? ' (jaune = sens de la marche)' : '') + '</span></div>';
       } else if (freeCoaches.length) {
         h += '<div class="plr-note">Plan de la voiture non disponible pour ce train : liste des places libres ci-dessous.</div>';
       }
-      h += '<div class="plr-info">' + infoHtml() + '</div>';
+      if (!coaches.length) h += '<div class="plr-info">' + infoHtml() + '</div>';
       h += listHtml();
       wrap.innerHTML = h;
     }
@@ -230,9 +233,9 @@
         if (t.classList.contains('plr-row')) wrap.scrollIntoView && wrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
       else if (t.dataset.f) { filters.has(t.dataset.f) ? filters.delete(t.dataset.f) : filters.add(t.dataset.f); }
-      else if (t.dataset.a === 'flip') {
-        const f = scan.forwardManual || scan.forward;
-        scan.forwardManual = f === 'E' ? 'W' : 'E';
+      else if (t.dataset.a === 'dir') {
+        scan.forwardManual = t.dataset.v;
+        scan.forwardSaved = false;
         scan._idx = null;
         if (opts.onChange) opts.onChange(scan);
       }

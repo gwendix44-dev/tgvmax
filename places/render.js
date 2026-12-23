@@ -114,7 +114,7 @@
   function ctxOf(scan) {
     if (scan._ctx) return scan._ctx;
     const e = effectiveLayout(scan);
-    const id = e.material ? { m: e.material, exact: false } : identify(e.layout);
+    const id = e.material ? { m: e.material, exact: !!scan.material } : identify(e.layout);
     const ctx = { layout: e.layout, template: e.template, mat: id && id.m, matExact: id && id.exact };
     Object.defineProperty(scan, '_ctx', { value: ctx, writable: true, enumerable: false, configurable: true });
     return ctx;

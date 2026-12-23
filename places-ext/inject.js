@@ -58,7 +58,15 @@
       for (const k in h) { try { x.setRequestHeader(k, h[k]); } catch (e) { /* en-tête interdit */ } }
       if (body != null && !Object.keys(h).some((k) => k.toLowerCase() === 'content-type')) x.setRequestHeader('Content-Type', 'application/json');
       x.timeout = 30000;
-      x.onload = () => { let j = null; try { j = JSON.parse(x.responseText); } catch (e) { /* */ } resolve({ st: x.status, j }); };
+      x.onload = () => {
+        let j = null; try { j = JSON.parse(x.responseText); } catch (e) { /* */ }
+        // Vérification anti-robot (DataDome) : on s'arrête net, l'utilisateur doit y répondre lui-même.
+        if (x.status === 403 && (/captcha-delivery|datadome/i.test(x.responseText) || (j && j.url && /captcha/i.test(j.url)))) {
+          PL.blocked = Date.now();
+          return reject(new Error('SNCF demande une vérification « êtes-vous un robot ». Recharge la page SNCF Connect, réponds à la vérification, puis relance dans quelques minutes.'));
+        }
+        resolve({ st: x.status, j });
+      };
       x.onerror = () => reject(new Error('Erreur réseau'));
       x.ontimeout = () => reject(new Error('Délai dépassé'));
       x.send(body != null ? JSON.stringify(body) : null);
@@ -181,6 +189,7 @@
 
   async function scan(travelId, opts, progress) {
     if (!PL.search) throw new Error('Fais d\'abord une recherche de trajet sur SNCF Connect.');
+    if (PL.blocked && Date.now() - PL.blocked < 5 * 60000) throw new Error('SNCF a demandé une vérification anti-robot il y a peu : attends quelques minutes avant de relancer.');
     PL.busy = true;
     const held = [];
     try {

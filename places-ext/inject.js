@@ -80,6 +80,8 @@
     const b = JSON.parse(JSON.stringify(PL.search.body));
     const p0 = Object.assign({}, b.passengers[0]);
     b.passengers = Array.from({ length: n }, () => Object.assign({}, p0, { id: uuid(), discountCards: [] }));
+    // Itinéraire séparé : la recherche affichée par SNCF Connect reste valable pour l'utilisateur.
+    b.itineraryId = PL.ownItId || (PL.ownItId = uuid());
     const r = await api('POST', '/bff/api/v1/itineraries', b);
     if (r.st !== 200) throw new Error('Recherche refusée (' + errMsg(r) + ')');
     return { body: b, resp: r.j };
@@ -182,9 +184,9 @@
     PL.busy = true;
     const held = [];
     try {
-      const itId = PL.search.body.itineraryId;
       progress('Recherche du train…');
       const s1 = await searchWith(1);
+      const itId = s1.body.itineraryId;
       const p = proposals(s1.resp).find((x) => x.travelId === travelId);
       if (!p) throw new Error('Train introuvable dans la nouvelle recherche (complet ou parti ?).');
       const number = trainNo(p);

@@ -1,6 +1,6 @@
 // Places libres : fonctionne hors ligne (quai, train). Réseau d'abord, copie locale en secours.
-const CACHE = 'places-libres-v1';
-const SHELL = ['./', 'index.html', 'app.js', 'render.js', 'demo.json', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+const CACHE = 'places-libres-v2';
+const SHELL = ['./', 'index.html', 'app.js', 'materials.js', 'render.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('places-libres-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {

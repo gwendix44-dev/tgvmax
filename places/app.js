@@ -52,6 +52,13 @@
     open = s;
     if (!s.forwardManual && !s.forward && s.train && dirMem()[s.train.number]) { s.forwardManual = dirMem()[s.train.number]; s.forwardSaved = true; }
     const t = s.train || {};
+    if (s.mode === 'catalog') {
+      main.innerHTML = '<button class="btn back" id="back">‹ Retour</button><div id="rv"></div>';
+      PLR.render($('#rv'), s, { onChange });
+      $('#back').onclick = () => { open = null; draw(); };
+      window.scrollTo(0, 0);
+      return;
+    }
     main.innerHTML = '<button class="btn back" id="back">‹ Retour</button>' +
       '<h2>' + esc(t.depTime) + ' → ' + esc(t.arrTime) + ' · ' + esc(t.label) + ' ' + esc(t.number) + ' · ' + (s.cls === '1' ? '1re' : '2de') + '</h2>' +
       '<div class="muted">' + esc(t.date) + ' · ' + esc(t.dep) + ' → ' + esc(t.arr) + ' · sondé ' + esc(ago(s.ts)) + '</div>' +
@@ -74,8 +81,11 @@
       h += scans.map(scanCard).join('');
       main.innerHTML = h;
     } else if (tab === 'demo') {
-      if (!demo) { try { demo = await (await fetch('demo.json')).json(); } catch (e) { demo = []; } }
-      main.innerHTML = '<p class="muted">Données réelles capturées sur SNCF Connect pendant la mise au point. Touche un exemple.</p>' + demo.map(scanCard).join('');
+      const ms = window.PL_MATERIALS || [];
+      main.innerHTML = '<p class="muted">Plans relevés sur SNCF Connect (numérotation actuelle à 3 chiffres). Ils servent aussi de plan de secours quand SNCF n\'en fournit pas.</p>' +
+        ms.map((m) => '<button class="card scan" data-mat="' + esc(m.id) + '"><div class="row"><b>' + esc(m.name) + '</b><span class="pill">' + m.total + ' pl.</span></div>' +
+          '<div class="muted">' + esc(m.operator) + ' · ' + m.coaches.length + ' voitures' + (m.first ? ' · ' + m.first + ' en 1re, ' + m.second + ' en 2de' : ' · classe unique') + '</div>' +
+          '<div class="muted">' + esc(m.note) + '</div></button>').join('');
     } else {
       main.innerHTML = `<div class="card"><h2>Installer (Android, une seule fois)</h2><ol>
 <li>Installe <b>Firefox Nightly</b> depuis le Play Store (gratuit).</li>
@@ -97,6 +107,12 @@
 
   document.querySelector('nav').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (!b) return; tab = b.dataset.tab; open = null; draw(); });
   main.addEventListener('click', (e) => {
+    const mt = e.target.closest('.scan[data-mat]');
+    if (mt) {
+      const m = (window.PL_MATERIALS || []).find((x) => x.id === mt.dataset.mat);
+      if (m) showScan({ id: 'cat-' + m.id, demo: true, ts: Date.now(), cls: '2', mode: 'catalog', material: m.id, layout: null, free: [], notes: [], train: { label: m.name, number: '', depTime: '', arrTime: '', date: 'Plan type', dep: m.operator, arr: m.total + ' places' } });
+      return;
+    }
     const c = e.target.closest('.scan[data-id]');
     if (!c) return;
     const s = scans.find((x) => x.id === c.dataset.id) || (demo || []).find((x) => x.id === c.dataset.id);

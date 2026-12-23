@@ -37,3 +37,27 @@ test('places libres réelles du plan capturé', () => {
   for (const co of fx.tgv.coaches) for (const d of co.decks) n += PLR.parseCells(d.cells).filter((c) => c.type === 'SEAT' && c.av).length;
   assert.equal(n, 8); // 8 places libres en 1re le 23/12 (= « 8 places à ce prix »)
 });
+
+test('catalogue des rames : capacités publiées et reconnaissance', async () => {
+  await import('../places/materials.js');
+  const M = globalThis.PL_MATERIALS;
+  const by = Object.fromEntries(M.map((m) => [m.id, m]));
+  assert.equal(by['ouigo-duplex-644'].total, 644);            // seat61 : 644 places
+  assert.equal(by['ouigo-duplex-653'].total, 653);            // ouigo.com : 644 à 653 places
+  assert.deepEqual([by['duplex-oceane-like'].first, by['duplex-oceane-like'].second], [158, 398]); // Océane : 158 + 398
+  assert.equal(by['duplex-181'].first, 181);                  // Euroduplex : 181 en 1re
+  assert.equal(by.atlantique.first, 104);                     // Atlantique rénové : 104 en 1re
+  assert.equal(by['reseau-est'].first, 110);                  // TGV Est : 110 en 1re
+  for (const m of M) assert.equal(PLR.identify({ coaches: m.coaches })?.m.id, m.id, m.id);
+  // double rame 11-18 reconnue aussi
+  const dbl = { coaches: by.oceane.coaches.concat(by.oceane.coaches.map((c) => Object.assign({}, c, { n: String(+c.n + 10) }))) };
+  assert.equal(PLR.identify(dbl).m.id, 'oceane');
+});
+
+test('plan type de secours quand SNCF ne fournit pas de plan', () => {
+  const scan = { cls: '2', mode: 'probe', layout: null, train: { label: 'TGV INOUI' }, free: [{ coach: '3', num: '301', desc: 'Fenêtre, Duo côte à côte, Salle basse' }, { coach: '8', num: '887', desc: 'Salle haute' }] };
+  const l = PLR.freeList(scan);
+  assert.equal(l[0].cls, '2');          // voiture 3 salle basse = 2de sur Océane
+  assert.equal(l[0].deck, 'Salle basse');
+  assert.match(PLR.guessMaterial(scan).id, /oceane/);
+});

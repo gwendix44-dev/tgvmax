@@ -1,18 +1,63 @@
 {
   "manifest_version": 3,
   "name": "Places libres (bêta)",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Plan du train et places libres sur SNCF Connect (TGV INOUI, OUIGO, Intercités). Usage privé.",
-  "icons": { "48": "icon-48.png", "96": "icon-96.png" },
-  "permissions": ["storage"],
-  "host_permissions": ["https://www.sncf-connect.com/*", "https://gwendix44-dev.github.io/*"],
+  "icons": {
+    "48": "icon-48.png",
+    "96": "icon-96.png"
+  },
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://www.sncf-connect.com/*",
+    "https://gwendix44-dev.github.io/*"
+  ],
   "content_scripts": [
-    { "matches": ["https://www.sncf-connect.com/*"], "js": ["render.js", "inject.js"], "run_at": "document_start", "world": "MAIN" },
-    { "matches": ["https://www.sncf-connect.com/*"], "js": ["bridge.js"], "run_at": "document_start" },
-    { "matches": ["https://gwendix44-dev.github.io/tgvmax/places/*"], "js": ["pwa-bridge.js"], "run_at": "document_idle" }
+    {
+      "matches": [
+        "https://www.sncf-connect.com/*"
+      ],
+      "js": [
+        "materials.js",
+        "render.js",
+        "inject.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://www.sncf-connect.com/*"
+      ],
+      "js": [
+        "bridge.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://gwendix44-dev.github.io/tgvmax/places/*"
+      ],
+      "js": [
+        "pwa-bridge.js"
+      ],
+      "run_at": "document_idle"
+    }
   ],
   "browser_specific_settings": {
-    "gecko": { "id": "places-libres@gwendix44-dev", "strict_min_version": "128.0", "data_collection_permissions": { "required": ["none"] } },
-    "gecko_android": { "strict_min_version": "128.0" }
+    "gecko": {
+      "id": "places-libres@gwendix44-dev",
+      "strict_min_version": "128.0",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
+    },
+    "gecko_android": {
+      "strict_min_version": "128.0"
+    }
   }
 }

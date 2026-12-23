@@ -184,9 +184,9 @@
     for (const grp of groups) {
       svg += loco(x, true); x += nose + gap;
       for (const c of grp) {
-        const isBar = !c.decks.length;
+        const isBar = !c.decks.length && !c.nomap;
         const on = String(c.n) === String(cur);
-        const k = isBar ? 'st-bar' : String(c.cls) === '1' && !/OUIGO/.test((mat && mat.operator) || '') ? 'st-1' : 'st-2';
+        const k = isBar ? 'st-bar' : c.nomap ? 'st-nomap' : String(c.cls) === '1' && !/OUIGO/.test((mat && mat.operator) || '') ? 'st-1' : 'st-2';
         if (on) ind = x;
         svg += '<g class="plr-cc" data-c="' + esc(c.n) + '">' +
           '<rect class="st-c ' + k + (on ? ' st-on' : '') + '" x="' + x + '" y="' + y0 + '" width="' + W + '" height="' + Hs + '" rx="4"/>' +
@@ -333,6 +333,7 @@
 .plr-cc{cursor:pointer}
 .st-loco{fill:var(--ink2)}.st-glass{fill:var(--bg)}
 .st-c{stroke-width:1.2}.st-c.st-2{fill:var(--bg2);stroke:var(--line)}.st-c.st-1{fill:var(--ink);stroke:var(--ink)}.st-c.st-bar{fill:var(--bg);stroke:var(--ink3);stroke-dasharray:3 2}
+.st-c.st-nomap{fill:var(--bg);stroke:var(--ink3);stroke-dasharray:2 2}
 .st-c.st-on{fill:var(--go);stroke:var(--go)}
 .st-dl{stroke:var(--ink3);stroke-width:1;opacity:.6}.st-dl.st-on{stroke:#fff}
 .st-n{font:700 15px "Barlow Condensed","PL Barlow Condensed",sans-serif;fill:var(--ink)}.st-n.st-1{fill:var(--bg)}.st-n.st-bar{font-size:12px;fill:var(--ink2)}.st-n.st-on{fill:#fff}
@@ -481,7 +482,7 @@
         if (scan.mode !== 'catalog') h += dirLabel();
         h += '<div class="plr-infocard">' + infoHtml() + '</div>';
         h += '<div class="plr-tools"><div class="plr-lbl">Voiture ' + esc(cur) + '<span>' + (co && co.decks.length > 1 ? co.decks.length + ' salles' : '') + '</span></div><div class="plr-seg sm">' + '<button class="' + (!mode3d ? 'on' : '') + '" data-v3="0">Plan</button><button class="' + (mode3d ? 'on' : '') + '" data-v3="1">3D</button><i class="plr-thumb"></i></div></div>';
-        if (co && !co.decks.length) h += '<div class="plr-decks">' + barSvg() + '</div>';
+        if (co && !co.decks.length) h += co.nomap ? '<div class="plr-note">SNCF ne fournit pas le plan de cette voiture. Ses places libres trouvées sont dans la liste ci-dessous.</div>' : '<div class="plr-decks">' + barSvg() + '</div>';
         else if (co && mode3d && G.PL3D) {
           const two = co.decks.length > 1;
           h += '<div class="plr-3dhost"></div><div class="q3c">' + (two ? '<button data-o3="stack">' + (v3.stacked ? 'Côte à côte' : 'Empiler') + '</button>' : '') +

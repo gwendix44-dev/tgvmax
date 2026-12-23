@@ -101,7 +101,9 @@
     let dir = null;
     for (const car of d.carriages || []) for (const c of car.coaches || []) {
       if (c.coachDirection && c.coachDirection !== 'UNKNOWN' && !dir) dir = c.coachDirection;
-      coaches.push({ n: String(c.number), cls: String(c.travelClass || ''), decks: (c.decks || []).map((dk) => ({
+      // Les voitures que SNCF ne détaille pas (autre classe complète, Intercités…) arrivent sans grille : on les garde sans plan.
+      const withGrid = (c.decks || []).filter((dk) => dk.deckGrid && Array.isArray(dk.deckGrid.deckCells));
+      coaches.push({ n: String(c.number), cls: String(c.travelClass || ''), nomap: withGrid.length < (c.decks || []).length && !withGrid.length ? 1 : undefined, decks: withGrid.map((dk) => ({
         t: String(dk.deckType || 'B')[0], R: dk.deckGrid.rowSize, C: dk.deckGrid.columnSize,
         cells: (dk.deckGrid.deckCells || []).map((x) => [x.rowRank, x.columnRank, x.rowStretch, x.columnStretch, x.type, String(x.orientationAngle || 'E')[0],
           x.seat ? [x.seat.seatNumber, x.seat.available ? 1 : 0, String(x.seat.position || '')[0] || '', String(x.seat.type || '')[0] || '', (x.seat.ancillaryServices || []).map((a) => a.type).join('+')].join(',') : ''].join(',')).join(';'),
@@ -174,6 +176,9 @@
     if (opts.square && codes.seats.includes('CLUB_QUATRE')) {
       for (let i = 0; i < (opts.depth > 6 ? 2 : 1); i++) plan.push({ pax: 4, choices: ['CLUB_QUATRE'].concat(opts.deck && codes.decks.includes(opts.deck) ? [opts.deck] : []), ff: false });
     }
+    // Places restantes sous le plafond : une réservation de groupe (jusqu'à 9) découvre d'un coup plusieurs places libres.
+    const used = plan.reduce((a, x) => a + x.pax, 0), room = Math.min(9, MAX_HELD - used);
+    if (room >= 2) plan.push({ pax: room, choices: opts.deck && codes.decks.includes(opts.deck) ? [opts.deck] : [], ff: false });
     return plan;
   }
 
@@ -233,12 +238,12 @@
         const st = plan[i];
         if (held.length + st.pax > MAX_HELD) break;
         if (st.pax !== curPax) {
-          progress('Recherche pour ' + st.pax + ' voyageurs (carré)…');
+          progress('Recherche pour ' + st.pax + ' voyageurs' + (st.choices.includes('CLUB_QUATRE') ? ' (carré)' : '') + '…');
           const s4 = await searchWith(st.pax);
           const p4 = proposals(s4.resp).find((x) => x.travelId === travelId);
           probeOffer = p4 && offerFor(p4, opts.cls);
           curPax = st.pax;
-          if (!probeOffer) { result.notes.push('Pas de ' + st.pax + ' places côte à côte disponibles.'); break; }
+          if (!probeOffer) { result.notes.push('Pas de ' + st.pax + ' places côte à côte disponibles.'); continue; }
         }
         progress('Simulation ' + (i + 1) + '/' + plan.length + ' (' + (st.choices.join(' + ') || 'indifférent').toLowerCase() + (st.ff ? ', sens de la marche' : '') + ')…');
         try {

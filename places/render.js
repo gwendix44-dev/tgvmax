@@ -52,6 +52,15 @@
       const sameCol = seats.filter((o) => o.c === s.c && side(o.r, o.c) === side(s.r, s.c));
       const table = sameCol.some(facing);
       s.group = sameCol.length <= 1 ? (table ? 'isolé (face à face)' : 'isolé') : (table ? 'carré' : 'duo');
+      // Fenêtre / couloir d'après la géométrie : le plan SNCF inverse parfois l'indication
+      // (Océane voiture 3 salle basse, places 332-337, contredites par la réservation).
+      const h = hallAt(s.c);
+      if (h != null && sameCol.length >= 2) {
+        const dist = (o) => Math.abs(o.r - h);
+        const far = Math.max(...sameCol.map(dist)), near = Math.min(...sameCol.map(dist));
+        const g = dist(s) === far ? 'W' : dist(s) === near ? 'A' : '';
+        if (g && (s.pos === 'W' || s.pos === 'A')) s.pos = g;
+      }
     }
     return (deck._seats = seats);
   }

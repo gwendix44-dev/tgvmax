@@ -87,3 +87,12 @@ test('Duplex : place couloir en carré même sans tablette devant elle', () => {
   // dos à dos (même sens) : reste un duo
   assert.equal(g['740'], 'duo'); assert.equal(g['744'], 'duo');
 });
+
+test('fenêtre / couloir corrigés par la géométrie quand le plan SNCF les inverse', () => {
+  const c = ['2,1,1,1,HALLWAY,E,,,,,', '2,2,1,1,HALLWAY,E,,,,,', '2,3,1,1,HALLWAY,E,,,,,'];
+  // relevé réel TGV 6917 voiture 3 : rangée 3 marquée W, rangée 4 (bord) marquée A
+  c.push('3,2,1,1,SEAT,E,337,0,W,R,', '4,2,1,1,SEAT,E,336,0,A,S,', '0,2,1,1,SEAT,E,339,0,W,R,', '1,2,1,1,SEAT,E,338,0,A,R,');
+  const seats = PLR.analyzeDeck({ t: 'B', R: 5, C: 5, cells: c.join(';') });
+  const p = Object.fromEntries(seats.map((s) => [s.num, s.pos]));
+  assert.equal(p['337'], 'A'); assert.equal(p['336'], 'W'); assert.equal(p['339'], 'W'); assert.equal(p['338'], 'A');
+});

@@ -268,6 +268,11 @@
 
     // Estimation du nombre total de places libres
     result.est = estimate(result, seatsByCoach, samples, fromMap, nMap);
+    if (q.debug) {
+      const mapFree = [];
+      if (result.layout) for (const co of result.layout.coaches) for (const d of co.decks) for (const c of d.cells.split(';')) { const x = c.split(','); if (x[4] === 'SEAT' && x[6] && x[7] === '1') mapFree.push(co.n + '|' + x[6]); }
+      result._dbg = { seats: Object.fromEntries(seatsByCoach), mapFree, samples: samples.map((x) => ({ c: x.target.coach, tn: x.target.num, tr: x.target.rank, gc: String(x.got.coach), gn: String(x.got.num), hn: !!x.heldNear })) };
+    }
     result.stats = { sims, refused, ms: Date.now() - T0, held: held.length, targets: targets.length, errs };
     const extra = result.free.length - nMap;
     if (fromMap) result.notes.push('Plan officiel : ' + nMap + ' place(s) au choix.' + (extra ? ' ' + extra + ' autre(s) place(s) libre(s) que SNCF attribue sans les proposer sur le plan.' : ''));

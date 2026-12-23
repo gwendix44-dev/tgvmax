@@ -130,6 +130,7 @@
     // Travailleurs en parallèle, chacun sur son propre itinéraire (le panier reste cohérent)
     const held = [], samples = [];
     let heldSeats = 0, stop = false, sims = 0, refused = 0;
+    const errs = {};
     const codes = t.choiceCodes(off);
     const duplex = !!(lay && lay.coaches.some((co) => co.decks && co.decks.some((d) => d.t === 'T')));
     const prefPool = (codes.has ? ['BAS', 'HAUT'].filter((c) => codes.decks.includes(c)).concat(['FENETRE', 'COULOIR'].filter((c) => codes.seats.includes(c))) : (duplex ? ['BAS', 'HAUT'] : []).concat(['FENETRE', 'COULOIR']));
@@ -186,7 +187,7 @@
         } catch (e) {
           heldSeats -= pax;
           if (/robot/i.test(e.message)) { stop = true; result.notes.push(e.message); return; }
-          refused++; fails++;
+          refused++; fails++; errs[e.message.slice(0, 70)] = (errs[e.message.slice(0, 70)] || 0) + 1;
           if (job.onRefuse) job.onRefuse();
         }
       }
@@ -226,7 +227,7 @@
 
     // Estimation du nombre total de places libres
     result.est = estimate(result, seatsByCoach, samples, fromMap, nMap);
-    result.stats = { sims, refused, ms: Date.now() - T0, held: held.length, targets: targets.length };
+    result.stats = { sims, refused, ms: Date.now() - T0, held: held.length, targets: targets.length, errs };
     const extra = result.free.length - nMap;
     if (fromMap) result.notes.push('Plan officiel : ' + nMap + ' place(s) au choix.' + (extra ? ' ' + extra + ' autre(s) place(s) libre(s) que SNCF attribue sans les proposer sur le plan.' : ''));
     else result.notes.push(result.free.length + ' place(s) confirmée(s) libre(s) par ' + sims + ' simulations en ' + Math.round(result.stats.ms / 1000) + ' s. Les autres places ne sont pas forcément occupées.');

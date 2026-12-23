@@ -22,13 +22,21 @@
   function analyzeDeck(deck) {
     if (deck._seats) return deck._seats;
     const cells = deck._cells || (deck._cells = parseCells(deck.cells));
-    const hallRows = cells.filter((x) => x.type === 'HALLWAY' && x.cs >= 3).map((h) => h.r);
     const at = new Map();
     for (const x of cells) for (let i = 0; i < x.rs; i++) for (let j = 0; j < x.cs; j++) at.set((x.r + i) + ':' + (x.c + j), x);
     const seats = cells.filter((x) => x.type === 'SEAT' && x.num);
-    const side = (r) => { if (!hallRows.length) return 0; const h = hallRows[0]; return r < h ? -1 : r > h ? 1 : 0; };
+    // Couloir local : sa rangée peut changer le long de la voiture (Intercités, allée en zigzag).
+    const hallAt = (c) => {
+      for (const dc of [0, -1, 1, -2, 2, -3, 3]) {
+        const rows = [];
+        for (let r = 0; r < deck.R; r++) { const x = at.get(r + ':' + (c + dc)); if (x && x.type === 'HALLWAY') rows.push(r); }
+        if (rows.length) return rows.reduce((a, b) => (Math.abs(b - (deck.R - 1) / 2) < Math.abs(a - (deck.R - 1) / 2) ? b : a));
+      }
+      return null;
+    };
+    const side = (r, c) => { const h = hallAt(c); return h == null ? 0 : r < h ? -1 : r > h ? 1 : 0; };
     for (const s of seats) {
-      const sameCol = seats.filter((o) => o.c === s.c && side(o.r) === side(s.r));
+      const sameCol = seats.filter((o) => o.c === s.c && side(o.r, o.c) === side(s.r, s.c));
       const ahead = at.get(s.r + ':' + (s.ang === 'E' ? s.c + 1 : s.c - 1));
       const table = ahead && ahead.type === 'TABLE';
       s.group = sameCol.length <= 1 ? (table ? 'isolé (face à face)' : 'isolé') : (table ? 'carré' : 'duo');

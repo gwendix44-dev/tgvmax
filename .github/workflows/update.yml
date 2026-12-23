@@ -72,3 +72,8 @@ jobs:
       - id: deploy
         if: steps.deploy1.outcome == 'failure' && steps.deploy2.outcome == 'failure'
         uses: actions/deploy-pages@v4
+        continue-on-error: true
+      # Si les 3 essais échouent, on ne fait pas échouer le run (GitHub enverrait un e-mail) : le site garde sa version précédente, le prochain passage réessaiera.
+      - name: Noter un éventuel échec de déploiement
+        if: steps.deploy1.outcome == 'failure' && steps.deploy2.outcome == 'failure' && steps.deploy.outcome == 'failure'
+        run: echo "::warning::Déploiement Pages échoué 3 fois, le site garde sa version précédente.

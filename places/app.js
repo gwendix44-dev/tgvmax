@@ -204,9 +204,8 @@
     return '<form class="find" id="find" autocomplete="off"><h2>Découvrir un train</h2><p>Sa rame, ses sièges et ses équipements, sans réserver.</p>' +
       '<div class="row2"><label class="fld"><span>N° de train</span><input name="no" inputmode="numeric" pattern="[0-9]*" required value="' + esc(f.no || '') + '" placeholder="6917"></label>' +
       '<label class="fld"><span>Date</span><input name="date" type="date" required value="' + esc(date) + '"></label></div>' +
-      '<div class="row2"><label class="fld"><span>Gare de départ</span><input name="from" value="' + esc(f.from || '') + '" placeholder="Paris"></label>' +
-      '<label class="fld"><span>Gare d\'arrivée</span><input name="to" value="' + esc(f.to || '') + '" placeholder="Grenoble"></label></div>' +
-      '<small class="hint">Deux gares desservies par le train, dans l\'ordre du trajet.</small>' +
+      '<details class="more"' + (f.from || f.to ? ' open' : '') + '><summary>Préciser les gares (facultatif)</summary><div class="row2"><label class="fld"><span>Gare de départ</span><input name="from" value="' + esc(f.from || '') + '" placeholder="Paris"></label>' +
+      '<label class="fld"><span>Gare d\'arrivée</span><input name="to" value="' + esc(f.to || '') + '" placeholder="Grenoble"></label></div><small class="hint">Ton tronçon : le plan et les places libres seront ceux de ce trajet.</small></details>' +
       (busy.on ? '<p class="prog"><i></i>' + esc(busy.msg || 'Recherche…') + '</p>' : busy.err ? '<p class="warn">' + esc(busy.err) + '</p>' : '') +
       '<button class="btn go block" type="submit"' + (busy.on ? ' disabled' : '') + '>Voir la rame</button>' +
       (ext ? '' : '<p class="status"><i></i>Extension non détectée · <a href="#/aide">Installer</a></p>') + '</form>';
@@ -224,7 +223,18 @@
         '<span class="ms">' + (PLR.strip ? PLR.strip(m) : '') + '</span></button>').join('') + '</div>';
   }
   const shortDate = (d) => { try { return new Date(d + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }); } catch (e) { return d; } };
-  function matOf(x) { const id = x.layout && PLR.identify(x.layout); return id ? id.m : null; }
+  function matOf(x) {
+    const id = x.layout && PLR.identify(x.layout);
+    if (id) return id.m;
+    const lab = ((x.detail && x.detail.composition) || []).join(' ');
+    const pick = (i) => MATS().find((m) => m.id === i) || null;
+    if (/ouigo/i.test(lab)) return pick(/corail|classique/i.test(lab) ? 'ouigo-classique' : 'ouigo-duplex-644');
+    if (/oc[eé]ane/i.test(lab)) return pick(/2n2|euroduplex/i.test(lab) ? 'oceane' : 'duplex-oceane-like');
+    if (/atlantique/i.test(lab)) return pick('atlantique');
+    if (/r[ée]seau/i.test(lab) && !/duplex/i.test(lab)) return pick('reseau');
+    if (/dasye|euroduplex|duplex/i.test(lab) && !/neo/i.test(lab)) return pick('duplex-181');
+    return null;
+  }
 
   // Bloc commun aux fiches : chiffres, équipements, plan, voiture par voiture
   function inventory(layout, m) {
@@ -240,7 +250,7 @@
       [e.coaches.filter((c) => c.decks.length > 1).length, e.coaches.filter((c) => c.decks.length > 1).length > 1 ? 'voitures à 2 salles' : 'voiture à 2 salles', 'salle basse et salle haute'],
     ].filter((x) => x[0] > 0);
     const eqHtml = '<div class="sec"><h2>Équipements</h2><div class="rule"></div><div class="eq">' + eq.map(([n, l, d]) => '<div><b>' + n + '</b><span>' + esc(l) + (d ? '<small>' + esc(d) + '</small>' : '') + '</span></div>').join('') + '</div>' +
-      '<p class="hint">Relevé sur le plan SNCF. Les prises et le wifi n\'y figurent pas.</p></div>';
+      '<p class="hint">Compté sur le plan des voitures.</p></div>';
     const rows = e.coaches.map((c) => {
       const kinds = Object.keys(c.cls);
       const lab = c.bar ? 'Voiture-bar' : c.nomap ? 'Plan non fourni' : kinds.map((k) => (k === 'u' ? 'Classe unique' : k === '1' ? '1re' : '2de') + (kinds.length > 1 ? ' ' + c.cls[k] : '')).join(' + ') + (c.decks.length > 1 ? ' · basse ' + (c.decks.find((d) => d.t === 'B') || {}).seats + ', haute ' + (c.decks.find((d) => d.t === 'T') || {}).seats : '');
@@ -266,22 +276,29 @@
     const x = fiches.find((f) => f.id === r.id);
     if (!x) { go('#/rames', 'pop'); return; }
     const t = x.train || {};
-    const m = x.layout ? matOf(x) : null;
+    const m = matOf(x);
     const tmpl = !x.layout && m;
-    const inv = x.layout ? inventory(x.layout, m) : null;
+    const lay = x.layout || (m ? { coaches: m.coaches } : null);
+    const inv = lay ? inventory(lay, m) : null;
+    const dt = x.detail || null;
+    const rames = dt ? dt.composition.filter((l) => /«/.test(l)).length : 0;
+    const extra = (dt && dt.composition.length ? '<div class="sec"><h2>Composition annoncée</h2><div class="rule"></div>' + dt.composition.map((l) => '<p class="line">' + esc(l.replace(/«\s*|\s*»/g, '')) + '</p>').join('') +
+        (rames > 1 && lay ? '<p class="hint">' + rames + ' rames accouplées : le plan et les chiffres ci-dessus portent sur une seule rame.</p>' : '') + '</div>' : '') +
+      (dt && dt.services.length ? '<div class="sec"><h2>Services à bord</h2><div class="rule"></div><div class="chips">' + dt.services.map((l) => { const [a, b] = l.split(/:\s*/); return '<span' + (/hors service|indisponible/i.test(b || '') ? ' class="off"' : '') + '>' + esc(a) + '</span>'; }).join('') + '</div></div>' : '') +
+      (dt && dt.stops.length ? '<div class="sec"><h2>Arrêts<span>' + dt.stops.length + '</span></h2><div class="rule"></div><ol class="stops">' + dt.stops.map((st) => '<li><b>' + esc(st.time) + '</b><span>' + esc(st.name) + (st.platform ? '<small>' + esc(st.platform) + '</small>' : '') + '</span></li>').join('') + '</ol></div>' : '');
     const cls = load(K.form, {}).cls || '2';
     app.innerHTML = topBar({ back: '#/rames', mini: (t.label || '') + ' ' + (t.no || '') }) +
       '<div class="hd"><div class="k">' + esc(shortDate(x.q.date)) + ' · ' + esc(t.label) + ' ' + esc(t.no) + '</div>' +
       '<div class="tt">' + esc(t.dep) + '<i>→</i>' + esc(t.arr) + '</div><div class="rt">' + esc(t.from) + ' → ' + esc(t.to) + '</div>' +
       '<div class="m"><b>' + (m ? esc(m.name.replace(/ \(\d+ places\)/, '')) : 'Matériel non reconnu') + '</b><span>Plan lu ' + esc(ago(x.ts)) + '</span></div>' +
       (x.notes || []).map((n) => '<p class="note">' + esc(n) + '</p>').join('') + '</div>' +
-      (inv ? inv.figs : '<p class="warn">SNCF ne fournit pas le plan de ce train.' + (tmpl ? '' : ' Essaie la veille ou le jour du départ.') + '</p>') +
+      (tmpl ? '<p class="warn">SNCF ne fournit pas le plan de ce train : plan type du matériel annoncé.</p>' : !lay ? '<p class="warn">SNCF ne fournit pas le plan de ce train et le matériel n\'est pas reconnu.</p>' : '') + (inv ? inv.figs : '') +
       '<div class="sec"><div class="seg" role="radiogroup" aria-label="Classe">' + [['2', '2de classe'], ['1', '1re classe']].map(([v, l]) => '<button type="button" role="radio" aria-checked="' + (cls === v) + '" class="' + (cls === v ? 'on' : '') + '" data-cls="' + v + '">' + l + '</button>').join('') + '<i style="width:calc((100% - 6px) / 2);transform:translateX(' + (cls === '1' ? 100 : 0) + '%)"></i></div>' +
       (busy.on && busy.fiche === x.id ? '<p class="prog"><i></i>' + esc(busy.msg || 'Simulations…') + '</p>' : busy.err && busy.fiche === x.id ? '<p class="warn">' + esc(busy.err) + '</p>' : '') +
-      '<button class="btn go block" data-probe="' + esc(x.id) + '"' + (busy.on ? ' disabled' : '') + '>Voir les places libres (20 s)</button><small class="hint">Simule des réservations sans paiement, puis les retire.</small></div>' +
-      (x.layout ? '<div id="rv"></div>' + inv.eqHtml + inv.table : '') +
+      (t.travelId ? '<button class="btn go block" data-probe="' + esc(x.id) + '"' + (busy.on ? ' disabled' : '') + '>Voir les places libres (20 s)</button><small class="hint">Simule des réservations sans paiement, puis les retire.</small>' : '<small class="hint">Train non vendu sur SNCF Connect pour ce trajet : pas de recherche de places libres.</small>') + '</div>' +
+      (lay ? '<div id="rv"></div>' + inv.eqHtml : '') + extra + (lay ? inv.table : '') +
       '<div class="sec"><button class="btn text" data-delfiche="' + esc(x.id) + '">Retirer de la liste</button></div>';
-    if (x.layout) view = PLR.render($('#rv'), { id: 'fiche-' + x.id, ts: x.ts, cls: '2', mode: 'catalog', layout: x.layout, forward: x.forward, free: [], notes: [], train: { label: t.label, number: t.no } }, { noHead: false });
+    if (lay) view = PLR.render($('#rv'), { id: 'fiche-' + x.id, ts: x.ts, cls: '2', mode: 'catalog', layout: x.layout || null, material: x.layout ? undefined : m.id, forward: x.forward, free: [], notes: [], train: { label: t.label, number: t.no } }, { noHead: false });
   }
 
   async function submitFind(form) {
@@ -289,10 +306,10 @@
     f.no = String(f.no || '').replace(/\D/g, '');
     save(K.form, Object.assign(load(K.form, {}), f));
     if (!f.no || !f.date) return;
-    if (!f.from || !f.to) { busy.err = 'Ajoute deux gares desservies par le train (la recherche par numéro seul arrive bientôt).'; render(); return; }
+    if ((f.from && !f.to) || (!f.from && f.to)) { busy.err = 'Indique les deux gares, ou aucune.'; render(); return; }
     busy.on = true; busy.err = ''; busy.msg = 'Connexion à SNCF Connect…'; busy.fiche = null; render();
     try {
-      const d = await ask('info', { no: f.no, date: f.date, from: f.from.trim(), to: f.to.trim() }, (p) => { busy.msg = p.msg; const el = $('.prog'); if (el) el.lastChild.textContent = p.msg; });
+      const d = await ask('info', { no: f.no, date: f.date, from: (f.from || '').trim() || undefined, to: (f.to || '').trim() || undefined }, (p) => { busy.msg = p.msg; const el = $('.prog'); if (el) el.lastChild.textContent = p.msg; });
       const x = Object.assign({ id: f.no + '-' + f.date }, d.info);
       x.train = Object.assign({}, x.train, { from: x.train.from || x.q.from, to: x.train.to || x.q.to });
       fiches = [x].concat(fiches.filter((y) => y.id !== x.id)).slice(0, 12); save(K.fiches, fiches);

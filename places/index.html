@@ -136,6 +136,20 @@ a{color:inherit}
 .eq small{display:block;font-size:12.5px;color:var(--pl-ink3)}
 .dep .f b.ink{color:var(--pl-ink)}
 .sec .seg{display:grid;width:100%;margin-bottom:12px}
+.more{margin:0 0 10px}
+.more summary{cursor:pointer;font:600 14px var(--text);color:var(--pl-ink2);padding:6px 0;list-style:none}
+.more summary::-webkit-details-marker{display:none}
+.more summary::before{content:'+';display:inline-block;width:16px;color:var(--pl-go-ink);font-weight:800}
+.more[open] summary::before{content:'–'}
+.more .row2{margin-top:6px}
+.line{margin:0;padding:11px 0;border-bottom:1px solid var(--pl-line);font-size:15px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;padding-top:12px}
+.chips span{font-size:14px;padding:6px 11px;border-radius:999px;background:var(--pl-go-soft);color:var(--pl-go-ink);font-weight:600}
+.chips span.off{background:var(--pl-bg2);color:var(--pl-ink3);text-decoration:line-through}
+.stops{list-style:none;margin:0;padding:0}
+.stops li{display:grid;grid-template-columns:62px 1fr;gap:10px;padding:10px 0;border-bottom:1px solid var(--pl-line)}
+.stops b{font:700 18px/1.2 var(--disp)}
+.stops small{display:block;font-size:12.5px;color:var(--pl-ink3)}
 table.co{width:100%;border-collapse:collapse;margin-top:6px;font-size:15px}
 table.co th{font:600 13px var(--text);color:var(--pl-ink3);text-align:left;padding:8px 0;border-bottom:1px solid var(--pl-line)}
 table.co td{padding:10px 0;border-bottom:1px solid var(--pl-line)}

@@ -155,7 +155,7 @@
           const isFree = freeSet.has(key);
           const cls = isFree ? 'free' : (scan.mode === 'map' && String(co.cls) === String(scan.cls) ? 'occ' : '');
           const f = fwd && x.ang === fwd ? ' fwd' : '';
-          h += '<div class="plr-c plr-s ' + cls + f + (selKey === key ? ' sel' : '') + '" data-k="' + esc(key) + '" style="' + pos + '">' + esc(x.num.slice(-2)) + '<span class="ar ' + x.ang + '">' + (x.ang === 'E' ? '▼' : '▲') + '</span></div>';
+          h += '<div class="plr-c plr-s ' + cls + f + (selKey === key ? ' sel' : '') + '" data-k="' + esc(key) + '" style="' + pos + (x.num.length > 2 ? ';font-size:9px' : '') + '">' + esc(x.num) + '<span class="ar ' + x.ang + '">' + (x.ang === 'E' ? '▼' : '▲') + '</span></div>';
         } else if (x.type === 'HALLWAY' || x.type === 'EMPTY_AREA') {
           h += '<div style="' + pos + '"></div>';
         } else if (x.type === 'TABLE') {

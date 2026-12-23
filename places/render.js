@@ -35,10 +35,22 @@
       return null;
     };
     const side = (r, c) => { const h = hallAt(c); return h == null ? 0 : r < h ? -1 : r > h ? 1 : 0; };
+    // Face à face : une table devant, ou un siège tourné vers lui à une ou deux cases
+    // (Duplex : la tablette n'existe que côté fenêtre, la place couloir est pourtant en carré).
+    const facing = (s) => {
+      const dir = s.ang === 'E' ? 1 : s.ang === 'W' ? -1 : 0;
+      if (!dir) return false;
+      for (let k = 1; k <= 2; k++) {
+        const x = at.get(s.r + ':' + (s.c + k * dir));
+        if (!x) return false;
+        if (x.type === 'TABLE') return true;
+        if (x.type === 'SEAT') return x.ang && x.ang !== s.ang;
+      }
+      return false;
+    };
     for (const s of seats) {
       const sameCol = seats.filter((o) => o.c === s.c && side(o.r, o.c) === side(s.r, s.c));
-      const ahead = at.get(s.r + ':' + (s.ang === 'E' ? s.c + 1 : s.c - 1));
-      const table = ahead && ahead.type === 'TABLE';
+      const table = sameCol.some(facing);
       s.group = sameCol.length <= 1 ? (table ? 'isolé (face à face)' : 'isolé') : (table ? 'carré' : 'duo');
     }
     return (deck._seats = seats);

@@ -75,3 +75,15 @@ test('couloir en zigzag (Intercités) : carré reconnu sur le couloir local', ()
   assert.equal(g['15'], 'carré'); assert.equal(g['18'], 'carré');
   assert.match(g['46'], /isolé/); assert.match(g['12'], /isolé/);
 });
+
+test('Duplex : place couloir en carré même sans tablette devant elle', () => {
+  // Tablette seulement côté fenêtre (rangées 0 et 4) ; places couloir face à face à deux cases.
+  const c = ['2,6,1,1,HALLWAY,E,,,,,', '2,7,1,1,HALLWAY,E,,,,,', '2,8,1,1,HALLWAY,E,,,,,', '2,9,1,1,HALLWAY,E,,,,,'];
+  c.push('3,7,1,1,SEAT,E,742,0,A,R,', '4,7,1,1,SEAT,E,743,0,W,S,', '3,8,1,1,EMPTY,E,,,,,', '4,8,1,1,TABLE,E,,,,,', '3,9,1,1,SEAT,W,746,0,A,R,', '4,9,1,1,SEAT,W,747,0,W,S,');
+  c.push('0,7,1,1,SEAT,E,740,0,W,R,', '1,7,1,1,SEAT,E,741,0,A,R,', '0,8,1,1,SEAT,E,744,0,W,R,', '1,8,1,1,SEAT,E,745,0,A,R,');
+  const seats = PLR.analyzeDeck({ t: 'T', R: 5, C: 12, cells: c.join(';') });
+  const g = Object.fromEntries(seats.map((s) => [s.num, s.group]));
+  for (const n of ['742', '743', '746', '747']) assert.equal(g[n], 'carré', n);
+  // dos à dos (même sens) : reste un duo
+  assert.equal(g['740'], 'duo'); assert.equal(g['744'], 'duo');
+});

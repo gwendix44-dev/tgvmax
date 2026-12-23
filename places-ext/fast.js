@@ -347,24 +347,41 @@
   /* ---------- Fiche d'un train (lecture seule : aucune simulation) ---------- */
   // q = { no, date, from?, to?, time? }. Sans gares, on passe par la recherche SNCF Connect par numéro (P.byNumber),
   // disponible la veille et le jour du départ.
+  // Fiche horaire SNCF Connect d'un numéro de train : arrêts, composition (quelques jours avant) et services à bord.
+  async function byNumber(no, date) {
+    const r = await t.api('POST', '/bff/api/v1/vehicle/detail', { number: String(no), date });
+    if (r.st !== 200 || !r.j || !r.j.lineDetailStops) return null;
+    const j = r.j, c = j.composition || null;
+    const clean = (l) => String(l || '').replace(/\s+-\s+Hall.*$/i, '').trim();
+    const stops = j.lineDetailStops.map((x) => ({ name: x.locationLabel, time: x.timeLabel, platform: x.platformLabel || '' }));
+    return {
+      title: j.screenTitle || '', stops, from: clean(stops[0].name), to: clean(stops[stops.length - 1].name),
+      composition: c ? String(c.vehiclesCompositionLabel || '').split('\n').filter(Boolean) : [],
+      services: c && c.onBoardServices ? (c.onBoardServices.servicesWithAvailability || []).map((x) => String(x.accessibilityLabel || '').replace(/''/g, "'")) : [],
+      cars: c ? (c.vehiclesComposition || []).map((v) => v.cars.filter((y) => y.number).map((y) => y.number)) : [],
+      direction: c && c.vehiclesInformationHeader ? (c.vehiclesInformationHeader.iconId && c.vehiclesInformationHeader.iconId.iconName) || '' : '',
+    };
+  }
+  P.byNumber = byNumber;
+
   async function info(q, progress) {
     const say = (m) => { try { progress && progress(m); } catch (e) { /* */ } };
-    let from = q.from, to = q.to;
+    let from = q.from, to = q.to, detail = null;
+    say('Fiche horaire du train ' + q.no + '…');
+    try { detail = await byNumber(q.no, q.date); } catch (e) { /* fiche indisponible */ }
     if (!from || !to) {
-      if (!P.byNumber) throw new Error('Ajoute deux gares du parcours : la recherche par numéro seul n\'est pas encore disponible.');
-      say('Recherche du train ' + q.no + '…');
-      const hit = await P.byNumber(q.no, q.date);
-      if (!hit) throw new Error('Train ' + q.no + ' introuvable le ' + q.date + '.');
-      from = hit.from; to = hit.to;
+      if (!detail) throw new Error('Train ' + q.no + ' introuvable le ' + q.date + '. Vérifie le numéro et la date, ou ajoute deux gares du parcours.');
+      from = detail.from; to = detail.to;
     }
     say('Recherche du train…');
     const r = await trains({ from, to, date: q.date, time: q.time || '00:00', no: q.no });
     const b = r.list.find((x) => x.no === String(q.no));
+    if (!b && detail) return { v: 1, info: true, ts: Date.now(), q: { from: r.from.label, to: r.to.label, date: q.date, no: String(q.no) }, train: { no: String(q.no), label: detail.title.replace(/\s*\d+$/, ''), dep: detail.stops[0].time, arr: detail.stops[detail.stops.length - 1].time, from: detail.stops[0].name, to: detail.stops[detail.stops.length - 1].name }, detail, layout: null, forward: null, notes: ['Ce train n\'est pas en vente sur SNCF Connect pour ce trajet : pas de plan des places.'] };
     if (!b) throw new Error('Train ' + q.no + ' introuvable entre ' + r.from.label + ' et ' + r.to.label + ' le ' + q.date + '.');
     const s = await search(r.from, r.to, iso(q.date, b.dep), 1);
     const p = t.proposals(s.resp).find((x) => x.travelId === b.travelId);
     if (!p) throw new Error('Train introuvable.');
-    const out = { v: 1, info: true, ts: Date.now(), q: { from: r.from.label, to: r.to.label, date: q.date, no: String(q.no) }, train: Object.assign({}, b, { day: String(b.travelId).slice(0, 10) }), layout: null, forward: null, notes: [] };
+    const out = { v: 1, info: true, ts: Date.now(), q: { from: r.from.label, to: r.to.label, date: q.date, no: String(q.no) }, train: Object.assign({}, b, { day: String(b.travelId).slice(0, 10) }), detail, layout: null, forward: null, notes: [] };
     // Plan : toute offre qui en a un (1re puis 2de) ; la rame est la même, seule la disponibilité change.
     const offers = [t.offerFor(p, '1'), t.offerFor(p, '2')].filter(Boolean);
     const mo = offers.find((o) => t.hasMap(o));

@@ -96,3 +96,15 @@ test('fenêtre / couloir corrigés par la géométrie quand le plan SNCF les inv
   const p = Object.fromEntries(seats.map((s) => [s.num, s.pos]));
   assert.equal(p['337'], 'A'); assert.equal(p['336'], 'W'); assert.equal(p['339'], 'W'); assert.equal(p['338'], 'A');
 });
+
+test('filtres : carré entièrement libre et 2 places côte à côte', () => {
+  const c = ['2,0,1,1,HALLWAY,E,,,,,', '2,1,1,1,HALLWAY,E,,,,,', '2,2,1,1,HALLWAY,E,,,,,', '2,3,1,1,HALLWAY,E,,,,,'];
+  // carré 11/12 face à 13/14 (table), duo 21/22 côté opposé
+  c.push('0,0,1,1,SEAT,E,11,1,W,R,', '1,0,1,1,SEAT,E,12,1,A,R,', '0,1,1,1,TABLE,E,,,,,', '1,1,1,1,TABLE,E,,,,,', '0,2,1,1,SEAT,W,13,1,W,R,', '1,2,1,1,SEAT,W,14,1,A,R,');
+  c.push('3,0,1,1,SEAT,E,21,1,A,R,', '4,0,1,1,SEAT,E,22,1,W,R,');
+  const seats = PLR.analyzeDeck({ t: 'B', R: 5, C: 4, cells: c.join(';') });
+  const g = Object.fromEntries(seats.map((s) => [s.num, s]));
+  assert.deepEqual([...g['11'].bayNums].sort(), ['11', '12', '13', '14']);
+  assert.deepEqual([...g['21'].pairNums].sort(), ['21', '22']);
+  assert.equal(g['21'].bayNums, null);
+});

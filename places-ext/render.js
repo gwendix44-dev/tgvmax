@@ -48,9 +48,24 @@
       }
       return false;
     };
+    // Siège d'en face (même rangée, tourné vers lui, au-delà d'une table ou d'un vide)
+    const opposite = (s) => {
+      const dir = s.ang === 'E' ? 1 : s.ang === 'W' ? -1 : 0;
+      if (!dir) return null;
+      for (let k = 1; k <= 3; k++) {
+        const x = at.get(s.r + ':' + (s.c + k * dir));
+        if (!x) return null;
+        if (x.type === 'SEAT') return x.ang && x.ang !== s.ang ? x : null;
+      }
+      return null;
+    };
     for (const s of seats) {
       const sameCol = seats.filter((o) => o.c === s.c && side(o.r, o.c) === side(s.r, s.c));
       const table = sameCol.some(facing);
+      // Places côte à côte (même rangée de sièges, même côté du couloir) et carré complet
+      s.pairNums = sameCol.map((o) => o.num);
+      const opp = sameCol.map(opposite).find(Boolean);
+      s.bayNums = table ? [...new Set(s.pairNums.concat(opp ? seats.filter((o) => o.c === opp.c && side(o.r, o.c) === side(opp.r, opp.c)).map((o) => o.num) : []))] : null;
       s.group = sameCol.length <= 1 ? (table ? 'isolé (face à face)' : 'isolé') : (table ? 'carré' : 'duo');
       // Fenêtre / couloir d'après la géométrie : le plan SNCF inverse parfois l'indication
       // (Océane voiture 3 salle basse, places 332-337, contredites par la réservation).
@@ -191,6 +206,8 @@
       info.deck = hit.coach.decks.length > 1 ? (DECK_LABEL[hit.deck.t] || '') : '';
       info.side = hit.seat.pos === 'W' ? 'Fenêtre' : hit.seat.pos === 'A' ? 'Couloir' : '';
       info.group = hit.seat.group;
+      info.pair = hit.seat.pairNums || [];
+      info.bay = hit.seat.bayNums || null;
       info.facing = hit.seat.ang;
       info.tablette = hit.seat.st === 'S';
       info.pmr = hit.seat.st === 'W';
@@ -428,6 +445,7 @@
 .plr-chip:active{transform:scale(.96)}
 .plr-chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .plr-tabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -20px 4px;padding:0 20px 8px}
+.plr-filt .plr-tabs{flex-wrap:wrap;overflow:visible;margin:0 0 4px;padding:0 0 8px;gap:8px}
 .plr-tabs::-webkit-scrollbar{display:none}
 .plr-decks{display:flex;gap:14px;overflow-x:auto;align-items:flex-start;justify-content:center;padding:2px 0 6px}
 .plr-deck{flex:0 0 auto}
@@ -499,24 +517,34 @@
         '<div class="plr-hint">Le haut du plan est côté voiture 1. Le petit triangle marque les sièges tournés vers l\'avant.</div></section>';
     }
 
+    // Filtres à choix multiples : « ou » à l'intérieur d'une famille (fenêtre ou couloir…), « et » entre familles.
+    const FAM = { Fenêtre: 'side', Couloir: 'side', Sens: 'sens', Haute: 'deck', Basse: 'deck', CarreLibre: 'grp', Paire: 'grp', Isolé: 'grp' };
+    let freeKeys = null;
+    const isFree = (c, n) => { if (!freeKeys) freeKeys = new Set((scan.free || []).map((f) => String(f.coach) + '|' + normNum(f.num))); return freeKeys.has(String(c) + '|' + normNum(n)); };
+    const test = (f, i) => {
+      if (f === 'Fenêtre') return i.side === 'Fenêtre';
+      if (f === 'Couloir') return i.side === 'Couloir';
+      if (f === 'Sens') return i.sens === 'Sens de la marche';
+      if (f === 'Haute') return i.deck === 'Salle haute';
+      if (f === 'Basse') return i.deck === 'Salle basse';
+      if (f === 'Isolé') return /isolé/.test(i.group);
+      if (f === 'Paire') return (i.pair || []).length >= 2 && i.pair.every((n) => isFree(i.coach, n));
+      if (f === 'CarreLibre') return /carré/.test(i.group) && !!i.bay && i.bay.length >= 2 && i.bay.every((n) => isFree(i.coach, n));
+      return true;
+    };
     const want = (i) => {
-        for (const f of filters) {
-          if (f === 'Fenêtre' && i.side !== 'Fenêtre') return false;
-          if (f === 'Couloir' && i.side !== 'Couloir') return false;
-          if (f === 'Sens' && i.sens !== 'Sens de la marche') return false;
-          if (f === 'Carré' && !/carré/.test(i.group)) return false;
-          if (f === 'Isolé' && !/isolé/.test(i.group)) return false;
-          if (f === 'Haute' && i.deck !== 'Salle haute') return false;
-          if (f === 'Basse' && i.deck !== 'Salle basse') return false;
-        }
-        return true;
-      };
+      const fams = {};
+      for (const f of filters) (fams[FAM[f] || f] = fams[FAM[f] || f] || []).push(f);
+      return Object.values(fams).every((fs) => fs.some((f) => test(f, i)));
+    };
     function filterBar() {
-      const lab = { Sens: 'Sens de la marche', Haute: 'Salle haute', Basse: 'Salle basse' };
+      const lab = { Sens: 'Sens de la marche', Haute: 'Salle haute', Basse: 'Salle basse', CarreLibre: 'Carré entièrement libre', Paire: '2 places côte à côte' };
+      freeKeys = null;
       const all = freeList(scan), n = all.filter(want).length;
-      const chips = ['Fenêtre', 'Couloir', 'Sens', 'Haute', 'Basse', 'Carré', 'Isolé'].map((f) => '<button class="plr-chip' + (filters.has(f) ? ' on' : '') + '" data-f="' + f + '">' + (lab[f] || f) + '</button>').join('');
+      const chips = ['Fenêtre', 'Couloir', 'Sens', 'CarreLibre', 'Paire', 'Isolé', 'Haute', 'Basse'].map((f) => '<button class="plr-chip' + (filters.has(f) ? ' on' : '') + '" data-f="' + f + '">' + (lab[f] || f) + '</button>').join('');
       return '<section class="plr-filt"><div class="plr-lbl">Filtrer<span class="num">' + (filters.size ? n + ' place' + (n > 1 ? 's' : '') + ' sur ' + all.length : all.length + ' place' + (all.length > 1 ? 's' : '') + ' libre' + (all.length > 1 ? 's' : '')) + '</span></div><div class="plr-tabs">' + chips + '</div>' +
-        (filters.has('Sens') && !(scan.forwardManual || scan.forward) ? '<div class="plr-hint">Indique d\'abord si la voiture 1 est en tête ou en queue.</div>' : '') + '</section>';
+        (filters.has('Sens') && !(scan.forwardManual || scan.forward) ? '<div class="plr-hint">Indique d\'abord si la voiture 1 est en tête ou en queue.</div>' : '') +
+        (filters.size > 1 ? '<div class="plr-hint">Plusieurs choix d\'un même type s\'additionnent (fenêtre ou couloir) ; des types différents se combinent (fenêtre et sens de la marche).</div>' : '') + '</section>';
     }
     function estHtml() {
       const e = scan.est;
@@ -555,7 +583,7 @@
 
     function draw() {
       const co = coaches.find((c) => String(c.n) === String(cur));
-      scan._dim = null;
+      scan._dim = null; freeKeys = null;
       if (filters.size) { scan._dim = new Set(); for (const i of freeList(scan)) if (!want(i)) scan._dim.add(String(i.coach) + '|' + normNum(i.num)); }
       let h = '';
       if (coaches.length) {

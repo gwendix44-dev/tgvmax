@@ -219,22 +219,18 @@
     say(fromMap ? 'Plan lu : ' + nMap + ' places. Recherche des places hors plan…' : 'Simulations en cours…');
     const jobs = [];
     if (q.release) {
-      // Mode léger : chaque simulation est retirée aussitôt. SNCF attribue les places de façon déterministe
-      // quand rien n'est bloqué : on rejoue donc d'abord, l'une après l'autre, les demandes les plus courantes
-      // (1, 2 et 4 voyageurs, sans préférence puis par côté / salle), puis on vise chaque zone « à côté d'un proche ».
+      // Mode léger : chaque simulation est retirée aussitôt (8 places bloquées au plus, quelques secondes).
+      // SNCF attribue les places de façon déterministe : on rejoue d'abord les demandes les plus courantes
+      // (1, 2 et 4 voyageurs, sans préférence puis par côté et par salle), puis on vise chaque zone « à côté d'un proche ».
       const pref = (c) => ({ sel: { selectedPreferencesPlacementMode: { berthLevelChoices: [], placementChoices: c, facingForward: false } }, src: fromMap ? 'extra' : 'probe' });
       const queue = (list) => { let k = 0; return () => (k < list.length ? list[k++] : null); };
-      const one = [[]].concat(prefPool.map((c) => [c]));
-      const two = [[], ...prefPool.filter((c) => c === 'FENETRE' || c === 'COULOIR').map((c) => [c])];
-      const four = [[]].concat(codes.seats.includes('CLUB_QUATRE') ? [['CLUB_QUATRE']] : []);
-      const seqUntil = T0 + budget - 9000;
-      for (const [pax, list] of [[1, one], [2, two], [4, four]]) {
-        if (Date.now() > seqUntil) break;
-        const q0 = queue(list.map(pref));
-        await worker('seq' + pax, pax, () => (Date.now() < seqUntil ? q0() : null));
-      }
+      const base = [[]].concat(prefPool.map((c) => [c]));
+      const four = [[]].concat(codes.seats.includes('CLUB_QUATRE') ? [['CLUB_QUATRE']] : []).concat(prefPool.filter((c) => c === 'BAS' || c === 'HAUT').map((c) => [c]));
+      const first = queue(base.map(pref));
+      jobs.push(worker('p1', 1, () => first() || (closeTo && !fromMap ? pickTarget() : null)));
+      jobs.push(worker('p2', 2, queue(base.map(pref))));
+      jobs.push(worker('p4', 4, queue(four.map(pref))));
       if (closeTo && targets.length && !fromMap) jobs.push(worker('close', 1, pickTarget), worker('close', 1, pickTarget));
-      else if (fromMap) jobs.push(worker('p4', 4, queue(prefPool.map((c) => pref([c])))));
       await Promise.all(jobs);
       jobs.length = 0;
     }

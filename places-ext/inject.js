@@ -73,7 +73,7 @@
   const segsOf = (o) => (o && o.segmentPlacements && o.segmentPlacements.segments) || [];
   const hasMap = (o) => !!(segsOf(o)[0] && segsOf(o)[0].seatMapPlacementMode);
   const trainNo = (p) => String(p.travelId || '').split('_')[1] || '';
-  const isDirect = (p) => { const o = offerFor(p, '2') || offerFor(p, '1'); return o ? segsOf(o).length === 1 : false; };
+  const isDirect = (p) => !String(p.travelId || '').includes(',') && !/correspondance/i.test(String(p.transporterDescription || ''));
 
   // Recherche identique à celle de l'utilisateur, avec n voyageurs « simples » (sans carte : ne touche pas au MAX).
   async function searchWith(n) {
@@ -312,9 +312,11 @@
       const ps = proposals(PL.search.resp);
       body.innerHTML = '<div class="sub">Trains de ta recherche · touche un train</div>' + ps.map((p, i) => {
         const o2 = offerFor(p, '2'), o1 = offerFor(p, '1');
-        const badges = (hasMap(o2) ? '<span class="bad g">plan complet 2de</span>' : o2 ? '<span class="bad">2de : sondage</span>' : '<span class="bad">2de complet</span>') + (o1 ? (hasMap(o1) ? '<span class="bad g">plan 1re</span>' : '<span class="bad">1re</span>') : '');
-        const ok = isDirect(p) && (o1 || o2);
-        return '<button class="tr" data-i="' + i + '"' + (ok ? '' : ' disabled style="opacity:.5"') + '><b>' + esc(p.departure && p.departure.timeLabel) + ' → ' + esc(p.arrival && p.arrival.timeLabel) + '</b> <small>' + esc(p.transporterDescription || '') + ' ' + esc(trainNo(p)) + '</small><br>' + (ok ? badges : '<small>correspondance : pas encore géré</small>') + '</button>';
+        const badges = (hasMap(o2) ? '<span class="bad g">plan complet 2de</span>' : o2 ? '<span class="bad">2de : sondage</span>' : '<span class="bad">2de complète à la vente</span>') + (o1 ? (hasMap(o1) ? '<span class="bad g">plan 1re</span>' : '<span class="bad">1re</span>') : '');
+        const direct = isDirect(p), sold = !(o1 || o2);
+        const ok = direct && !sold;
+        const why = !direct ? 'correspondance : pas encore gérée' : ((p.status && p.status.label) || 'Complet') + ' : plus aucune place à la vente';
+        return '<button class="tr" data-i="' + i + '"' + (ok ? '' : ' disabled style="opacity:.5"') + '><b>' + esc(p.departure && p.departure.timeLabel) + ' → ' + esc(p.arrival && p.arrival.timeLabel) + '</b> <small>' + esc(p.transporterDescription || '') + ' ' + esc(trainNo(p)) + '</small><br>' + (ok ? badges : '<small>' + esc(why) + '</small>') + '</button>';
       }).join('');
       return;
     }

@@ -134,7 +134,7 @@
       info.facing = hit.seat.ang;
       info.tablette = hit.seat.st === 'S';
       info.pmr = hit.seat.st === 'W';
-      info.cls = seatClass(hit.coach, hit.deck, num, ctx.mat);
+      info.cls = ctx.mat && /OUIGO/.test(ctx.mat.operator) ? 'u' : seatClass(hit.coach, hit.deck, num, ctx.mat);
     }
     if (!info.side) info.side = d.includes('fenêtre') ? 'Fenêtre' : d.includes('couloir') ? 'Couloir' : '';
     if (d.includes('club quatre') || d.includes('carré')) info.group = 'carré';
@@ -245,7 +245,7 @@
         case 'NURSERY': fg += '<rect x="' + (x0 + 2) + '" y="' + (y0 + 2) + '" width="' + (w - 4) + '" height="' + (h - 4) + '" rx="4" fill="#fde8ef" stroke="#f2bfd0"/>'; txt += '<text x="' + (x0 + w / 2) + '" y="' + (y0 + h / 2 + 3) + '" text-anchor="middle" font-size="9" fill="#b0476f">bébé</text>'; break;
         case 'SEAT': {
           const cx = x0 + w / 2, cy = y0 + h / 2;
-          if (!x.num) { fg += '<rect x="' + (x0 + 4) + '" y="' + (y0 + 4) + '" width="' + (w - 8) + '" height="' + (h - 8) + '" rx="5" fill="#eef1f5" stroke="#d3dae4" stroke-dasharray="3 2"/>'; txt += '<text x="' + cx + '" y="' + (cy + 3) + '" text-anchor="middle" font-size="8" fill="#8996a8">♿</text>'; break; }
+          if (!x.num) { fg += '<rect x="' + (x0 + 4) + '" y="' + (y0 + 4) + '" width="' + (w - 8) + '" height="' + (h - 8) + '" rx="5" fill="#eef1f5" stroke="#d3dae4" stroke-dasharray="3 2"/>'; txt += '<text x="' + cx + '" y="' + (cy + 3) + '" text-anchor="middle" font-size="7" fill="#8996a8">s/n</text>'; break; }
           const cls = seatClass(co, d, x.num, mat);
           const st = seatState(scan, co, x, freeSet, cls);
           const key = co.n + '|' + x.num;
@@ -367,8 +367,9 @@
 .q3b.wc i{background:#c9d3ec}.q3b.sx i{background:repeating-linear-gradient(0deg,#dfe4ec 0 3px,#b9c2cf 3px 5px)}
 .q3d{background:#f6e3b0}
 .q3lbl{position:absolute;left:-8px;top:-22px;font:700 11px system-ui;color:#51627a;white-space:nowrap;transform:translateZ(2px)}
-.q3c{display:flex;gap:6px;justify-content:center;margin-top:6px}
-.q3c button{border:1px solid #c9d3e0;background:#fff;border-radius:10px;min-width:40px;padding:6px;font-size:15px;color:#13233a}
+.q3c{display:flex;gap:6px;justify-content:center;margin-top:6px;flex-wrap:wrap}
+.plr-3dhost{width:100%;min-height:380px;border-radius:14px;overflow:hidden;background:#e7edf4}
+.q3c button{border:1px solid #c9d3e0;background:#fff;border-radius:10px;min-width:40px;padding:6px 10px;font-size:14px;color:#13233a}
 `;
 
   /* ---------- Rendu complet ---------- */
@@ -384,6 +385,7 @@
     const countFree = (co) => (scan.free || []).filter((f) => String(f.coach) === String(co.n)).length;
     let cur = (coaches.find((c) => c.decks.length && countFree(c) > 0) || coaches.find((c) => c.decks.length && String(c.cls) === String(scan.cls)) || coaches.find((c) => c.decks.length) || {}).n;
     let filters = new Set(), selKey = null, mode3d = false;
+    let h3 = null, v3 = { stacked: false, allNums: false };
 
     const wrap = doc.createElement('div');
     wrap.className = 'plr';
@@ -424,12 +426,12 @@
 
     function infoHtml() {
       if (!selKey) return 'Touche une place pour voir ses détails.';
-      if (scan.mode === 'catalog') { const [c0, n0] = selKey.split('|'); const i0 = seatInfo(scan, c0, n0, ''); return 'Voiture ' + esc(c0) + ' · Place ' + esc(n0) + '<br>' + [i0.cls === '1' ? '1re classe' : '2de classe', i0.side, i0.sens, i0.group, i0.deck, i0.tablette ? 'avec tablette' : '', i0.pmr ? 'place PMR' : ''].filter(Boolean).map(esc).join(' · '); }
+      if (scan.mode === 'catalog') { const [c0, n0] = selKey.split('|'); const i0 = seatInfo(scan, c0, n0, ''); return 'Voiture ' + esc(c0) + ' · Place ' + esc(n0) + '<br>' + [i0.cls === 'u' ? 'classe unique' : i0.cls === '1' ? '1re classe' : '2de classe', i0.side, i0.sens, i0.group, i0.deck, i0.tablette ? 'avec tablette' : '', i0.pmr ? 'place PMR' : ''].filter(Boolean).map(esc).join(' · '); }
       const [c, n] = selKey.split('|');
       const f = (scan.free || []).find((x) => String(x.coach) === c && normNum(x.num) === n);
       const i = seatInfo(scan, c, n, f && f.desc);
       const st = f ? '<b style="color:#6ee7a0">LIBRE</b>' : (scan.mode === 'map' && !ctx.template ? '<b style="color:#ffb4b4">occupée</b>' : '<b style="color:#c9d3e0">non sondée (inconnue)</b>');
-      return 'Voiture ' + esc(c) + ' · Place ' + esc(n) + ' — ' + st + '<br>' + [i.cls ? (i.cls === '1' ? '1re classe' : '2de classe') : '', i.side, i.sens, i.group, i.deck, i.tablette ? 'avec tablette' : '', i.pmr ? 'place PMR' : ''].filter(Boolean).map(esc).join(' · ');
+      return 'Voiture ' + esc(c) + ' · Place ' + esc(n) + ' — ' + st + '<br>' + [i.cls === 'u' ? 'classe unique' : i.cls ? (i.cls === '1' ? '1re classe' : '2de classe') : '', i.side, i.sens, i.group, i.deck, i.tablette ? 'avec tablette' : '', i.pmr ? 'place PMR' : ''].filter(Boolean).map(esc).join(' · ');
     }
 
     function draw() {
@@ -444,6 +446,12 @@
         h += '<div class="plr-info">' + infoHtml() + '</div>';
         h += '<div class="plr-view"><button class="plr-chip' + (!mode3d ? ' on' : '') + '" data-v3="0">Plan 2D</button><button class="plr-chip' + (mode3d ? ' on' : '') + '" data-v3="1">Vue 3D</button></div>';
         if (co && !co.decks.length) h += '<div class="plr-decks">' + barSvg() + '</div>';
+        else if (co && mode3d && G.PL3D) {
+          const two = co.decks.length > 1;
+          h += '<div class="plr-3dhost"></div><div class="q3c">' + (two ? '<button data-o3="stack">' + (v3.stacked ? 'Côte à côte' : 'Empiler') + '</button>' : '') +
+            '<button data-o3="nums">' + (v3.allNums ? 'Numéros : libres' : 'Numéros : tous') + '</button><button data-o3="reset">Recentrer</button></div>' +
+            '<div class="plr-note">' + esc(G.PL3D.PAL[(m && G.PL3D.PAL_OF[m.id]) || 'oceane'].label) + ' · glisse pour tourner, pince pour zoomer, touche une place.</div>';
+        }
         else if (co && mode3d) h += view3d(scan, co, freeSet, m);
         else if (co) h += '<div class="plr-top">↑ côté voiture 1 · voiture ' + esc(co.n) + '</div><div class="plr-decks">' + co.decks.slice().sort((a, b) => (a.t === 'T' ? -1 : 1) - (b.t === 'T' ? -1 : 1)).map((d) => deckSvg(scan, co, d, freeSet, selKey, m)).join('') + '</div>';
         if (scan.mode === 'catalog') h += '<div class="plr-legend"><span><i style="background:' + COL.unk1 + ';border:1px solid ' + COL.unk1S + '"></i>1re classe</span><span><i style="background:' + COL.unk + ';border:1px solid ' + COL.unkS + '"></i>2de classe</span><span><i style="background:#7fb6e6"></i>Fenêtre</span><span><i style="background:#f2b134"></i>Porte</span><span><i style="background:#c9a27a"></i>Tablette</span></div>';
@@ -454,8 +462,17 @@
         h += '<div class="plr-info">' + infoHtml() + '</div>';
       }
       if (scan.mode !== 'catalog') h += listHtml();
+      if (h3) { const keep = h3.getView(); v3.cam = v3.reset ? null : keep.cam; v3.reset = false; h3.dispose(); h3 = null; }
       wrap.innerHTML = h;
-      if (mode3d) bind3d();
+      const host = wrap.querySelector('.plr-3dhost');
+      if (host && co) {
+        try {
+          h3 = G.PL3D.mount(host, { scan, coach: co, freeSet, mat: ctx.mat, selKey, view: { stacked: v3.stacked, allNums: v3.allNums, cam: v3.cam },
+            seatClass: (deck, num) => seatClass(co, deck, num, ctx.mat),
+            onSelect: (k) => { selKey = k; const inf = wrap.querySelector('.plr-info'); if (inf) inf.innerHTML = infoHtml(); } });
+        } catch (err) { host.innerHTML = '<div class="plr-note">Vue 3D indisponible sur cet appareil (' + esc(err.message) + ').</div>'; }
+      }
+      if (mode3d && !G.PL3D) bind3d();
     }
 
     function bind3d() {
@@ -477,11 +494,12 @@
     }
 
     wrap.addEventListener('click', (e) => {
-      const t = e.target.closest('[data-c],[data-k],[data-f],[data-a],[data-v3]');
+      const t = e.target.closest('[data-c],[data-k],[data-f],[data-a],[data-v3],[data-o3]');
       if (!t || t.disabled) return;
       const ds = t.dataset || {};
-      if (ds.c) { cur = ds.c; selKey = null; }
-      else if (ds.v3) { mode3d = ds.v3 === '1'; }
+      if (ds.c) { cur = ds.c; selKey = null; v3.reset = true; }
+      else if (ds.v3) { mode3d = ds.v3 === '1'; v3.cam = null; }
+      else if (ds.o3) { if (ds.o3 === 'stack') { v3.stacked = !v3.stacked; v3.reset = true; } if (ds.o3 === 'nums') v3.allNums = !v3.allNums; if (ds.o3 === 'reset') v3.reset = true; }
       else if (ds.k) {
         selKey = ds.k;
         const c = selKey.split('|')[0];
@@ -498,7 +516,7 @@
       draw();
     });
     draw();
-    return { destroy() { root.innerHTML = ''; } };
+    return { destroy() { if (h3) { h3.dispose(); h3 = null; } root.innerHTML = ''; } };
   }
 
   const API = { parseCells, analyzeDeck, seatIndex, seatInfo, freeList, summary, render, CSS, normNum, identify, guessMaterial, sigOf };

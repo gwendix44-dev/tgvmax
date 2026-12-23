@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Places libres (bêta)",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Plan du train et places libres sur SNCF Connect (TGV INOUI, OUIGO, Intercités). Usage privé.",
   "icons": {
     "48": "icon-48.png",
@@ -21,6 +21,8 @@
       ],
       "js": [
         "materials.js",
+        "three.bundle.js",
+        "view3d.js",
         "render.js",
         "inject.js"
       ],

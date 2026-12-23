@@ -267,6 +267,19 @@
     if (left.length) result.notes.push('⚠ ' + left.length + ' simulation(s) encore au panier : retire-les dans « Panier » sur SNCF Connect.');
 
     // Estimation du nombre total de places libres
+    // Relance sur le même train : nos propres simulations précédentes peuvent encore bloquer des places
+    // quelques minutes. Les places trouvées lors du sondage précédent (< 20 min) sont reprises comme libres.
+    try {
+      const MK = '__pl_last', mem = JSON.parse(localStorage.getItem(MK) || '{}'), k = travelId + '|' + cls, prev = mem[k];
+      if (prev && Date.now() - prev.ts < 20 * 60000) {
+        let back = 0;
+        for (const f of prev.free) if (!freeKeys.has(key(f.coach, f.num))) { add(Object.assign({}, f), 'prev'); back++; }
+        if (back) result.notes.push(back + (back > 1 ? ' places reprises' : ' place reprise') + ' du sondage précédent sur ce train (il y a ' + Math.max(1, Math.round((Date.now() - prev.ts) / 60000)) + ' min).');
+      }
+      mem[k] = { ts: Date.now(), free: result.free.filter((f) => f.src !== 'prev').map((f) => { const o = Object.assign({}, f); delete o.src; return o; }) };
+      for (const kk of Object.keys(mem)) if (Date.now() - mem[kk].ts > 3600000) delete mem[kk];
+      localStorage.setItem(MK, JSON.stringify(mem));
+    } catch (e) { /* stockage indisponible */ }
     result.est = estimate(result, seatsByCoach, samples, fromMap, nMap);
     if (q.debug) {
       const mapFree = [];
@@ -331,5 +344,36 @@
     return { total, low, high, byCoach, exact: false, note: 'Estimation à partir de ' + m + ' simulations ciblées' };
   }
 
-  P.fast = fast; P.trains = trains; P.places = places; P.searchAt = search;
+  /* ---------- Fiche d'un train (lecture seule : aucune simulation) ---------- */
+  // q = { no, date, from?, to?, time? }. Sans gares, on passe par la recherche SNCF Connect par numéro (P.byNumber),
+  // disponible la veille et le jour du départ.
+  async function info(q, progress) {
+    const say = (m) => { try { progress && progress(m); } catch (e) { /* */ } };
+    let from = q.from, to = q.to;
+    if (!from || !to) {
+      if (!P.byNumber) throw new Error('Ajoute deux gares du parcours : la recherche par numéro seul n\'est pas encore disponible.');
+      say('Recherche du train ' + q.no + '…');
+      const hit = await P.byNumber(q.no, q.date);
+      if (!hit) throw new Error('Train ' + q.no + ' introuvable le ' + q.date + '.');
+      from = hit.from; to = hit.to;
+    }
+    say('Recherche du train…');
+    const r = await trains({ from, to, date: q.date, time: q.time || '00:00', no: q.no });
+    const b = r.list.find((x) => x.no === String(q.no));
+    if (!b) throw new Error('Train ' + q.no + ' introuvable entre ' + r.from.label + ' et ' + r.to.label + ' le ' + q.date + '.');
+    const s = await search(r.from, r.to, iso(q.date, b.dep), 1);
+    const p = t.proposals(s.resp).find((x) => x.travelId === b.travelId);
+    if (!p) throw new Error('Train introuvable.');
+    const out = { v: 1, info: true, ts: Date.now(), q: { from: r.from.label, to: r.to.label, date: q.date, no: String(q.no) }, train: Object.assign({}, b, { day: String(b.travelId).slice(0, 10) }), layout: null, forward: null, notes: [] };
+    // Plan : toute offre qui en a un (1re puis 2de) ; la rame est la même, seule la disponibilité change.
+    const offers = [t.offerFor(p, '1'), t.offerFor(p, '2')].filter(Boolean);
+    const mo = offers.find((o) => t.hasMap(o));
+    if (mo) {
+      say('Lecture du plan…');
+      try { const L = await t.getLayout(s.itId, mo); out.layout = L.layout; out.forward = L.dirHint || null; } catch (e) { out.notes.push(e.message); }
+    } else out.notes.push(offers.length ? 'SNCF ne fournit pas de plan pour ce train : plan type du matériel.' : 'Plus aucune place en vente : SNCF ne fournit pas le plan. Plan type du matériel.');
+    return out;
+  }
+
+  P.fast = fast; P.trains = trains; P.places = places; P.searchAt = search; P.info = info;
 })();

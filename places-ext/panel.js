@@ -253,6 +253,7 @@
       if (cmd === 'places') relay({ type: 'done', list: await PL.places(req.q) });
       else if (cmd === 'trains') relay({ type: 'done', list: (await PL.trains(req)).list });
       else if (cmd === 'fast') await run(req, relay);
+      else if (cmd === 'info') relay({ type: 'done', info: await PL.info(req, (m) => relay({ type: 'progress', msg: m })) });
       else if (cmd === 'ping') relay({ type: 'done', ready: true });
     } catch (err) { relay({ type: 'error', msg: err.message }); }
   });

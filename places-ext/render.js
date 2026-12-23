@@ -35,13 +35,65 @@
       return null;
     };
     const side = (r, c) => { const h = hallAt(c); return h == null ? 0 : r < h ? -1 : r > h ? 1 : 0; };
+    // Face à face : une table devant, ou un siège tourné vers lui à une ou deux cases
+    // (Duplex : la tablette n'existe que côté fenêtre, la place couloir est pourtant en carré).
+    const facing = (s) => {
+      const dir = s.ang === 'E' ? 1 : s.ang === 'W' ? -1 : 0;
+      if (!dir) return false;
+      for (let k = 1; k <= 2; k++) {
+        const x = at.get(s.r + ':' + (s.c + k * dir));
+        if (!x) return false;
+        if (x.type === 'TABLE') return true;
+        if (x.type === 'SEAT') return x.ang && x.ang !== s.ang;
+      }
+      return false;
+    };
     for (const s of seats) {
       const sameCol = seats.filter((o) => o.c === s.c && side(o.r, o.c) === side(s.r, s.c));
-      const ahead = at.get(s.r + ':' + (s.ang === 'E' ? s.c + 1 : s.c - 1));
-      const table = ahead && ahead.type === 'TABLE';
+      const table = sameCol.some(facing);
       s.group = sameCol.length <= 1 ? (table ? 'isolé (face à face)' : 'isolé') : (table ? 'carré' : 'duo');
+      // Fenêtre / couloir d'après la géométrie : le plan SNCF inverse parfois l'indication
+      // (Océane voiture 3 salle basse, places 332-337, contredites par la réservation).
+      const h = hallAt(s.c);
+      if (h != null && sameCol.length >= 2) {
+        const dist = (o) => Math.abs(o.r - h);
+        const far = Math.max(...sameCol.map(dist)), near = Math.min(...sameCol.map(dist));
+        const g = dist(s) === far ? 'W' : dist(s) === near ? 'A' : '';
+        if (g && (s.pos === 'W' || s.pos === 'A')) s.pos = g;
+      }
     }
     return (deck._seats = seats);
+  }
+
+  // Inventaire d'une rame : places par classe, voiture et salle, aménagements et équipements.
+  function equip(layout, mat) {
+    const res = { total: 0, cls: { 1: 0, 2: 0 }, coaches: [], wc: 0, bike: 0, nursery: 0, racks: 0, stairs: 0, pmr: 0, tablette: 0, carre: 0, duo: 0, isole: 0, bar: 0, tables: 0 };
+    const ouigo = !!(mat && /OUIGO/.test(mat.operator));
+    for (const co of (layout && layout.coaches) || []) {
+      const row = { n: co.n, decks: [], cls: {}, bar: false, nomap: !!co.nomap };
+      if (!co.decks || !co.decks.length) { row.bar = !co.nomap; if (row.bar) res.bar++; res.coaches.push(row); continue; }
+      for (const d of co.decks) {
+        const cells = d._cells || (d._cells = parseCells(d.cells));
+        const seats = analyzeDeck(d);
+        for (const x of cells) {
+          if (x.type === 'WC') res.wc++; else if (x.type === 'BIKE') res.bike++; else if (x.type === 'NURSERY') res.nursery++;
+          else if (x.type === 'LUGGAGE_RACK') res.racks++; else if (x.type === 'STAIRS') res.stairs++; else if (x.type === 'TABLE') res.tables++;
+        }
+        for (const st of seats) {
+          const cl = ouigo ? 'u' : seatClass(co, d, st.num, mat);
+          row.cls[cl] = (row.cls[cl] || 0) + 1;
+          if (cl === '1' || cl === '2') res.cls[cl]++;
+          if (st.st === 'W') res.pmr++; if (st.st === 'S') res.tablette++;
+          if (/carré/.test(st.group)) res.carre++; else if (st.group === 'duo') res.duo++; else res.isole++;
+        }
+        row.decks.push({ t: d.t, seats: seats.length });
+        res.total += seats.length;
+      }
+      res.coaches.push(row);
+    }
+    res.stairs = Math.round(res.stairs / 2);   // un escalier occupe en général deux cases
+    res.ouigo = ouigo;
+    return res;
   }
 
   const seatCount = (d) => (d.cells || '').split(';').filter((s) => { const p = s.split(','); return p[4] === 'SEAT' && p[6]; }).length;
@@ -470,6 +522,9 @@
       const e = scan.est;
       if (!e) return '';
       const conf = (scan.free || []).length;
+      if (!e.exact && e.high <= e.low) {
+        return '<section class="plr-est"><div class="plr-big">' + conf + '</div><div class="plr-it"><b>places libres au moins</b><small>' + esc('Confirmées par ' + ((scan.stats && scan.stats.sims) || '?') + ' simulations · ce train ne permet pas d\'estimer le total') + '</small></div></section>';
+      }
       return '<section class="plr-est"><div class="plr-big">' + (e.exact ? '' : '≈ ') + e.total + '</div><div class="plr-it"><b>' + (e.exact ? 'places libres' : 'places libres estimées') + (e.exact ? '' : ' <em>(' + e.low + ' à ' + e.high + ')</em>') + '</b><small>' +
         esc(e.exact ? e.note : conf + ' confirmées par ' + ((scan.stats && scan.stats.sims) || '?') + ' simulations · ' + e.note.toLowerCase()) + '</small></div></section>';
     }
@@ -612,7 +667,7 @@
 
   function strip(m) { const L = { coaches: m.coaches }; const html = trainStrip(L, { free: [], train: { label: m.operator } }, null, m); return html.replace(/^<div class="plr-strip">/, '').replace(/<\/div>$/, ''); }
 
-  const API = { strip, parseCells, analyzeDeck, seatIndex, seatInfo, freeList, summary, render, CSS, normNum, identify, guessMaterial, sigOf };
+  const API = { strip, parseCells, analyzeDeck, equip, ctxOf, seatIndex, seatInfo, freeList, summary, render, CSS, normNum, identify, guessMaterial, sigOf };
   G.PLR = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })(typeof globalThis !== 'undefined' ? globalThis : window);

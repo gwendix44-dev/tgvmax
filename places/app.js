@@ -4,7 +4,7 @@
   'use strict';
   const $ = (s, r) => (r || document).querySelector(s);
   const app = $('#app');
-  const K = { scans: 'pl_scans', dir: 'pl_dir', theme: 'pl_theme' };
+  const K = { scans: 'pl_scans', dir: 'pl_dir', theme: 'pl_theme', fiches: 'pl_fiches', form: 'pl_form' };
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   let ext = false, view = null, armed = null, lastOpen = null;
   const scroll = {};                       // position de défilement par page
@@ -12,6 +12,8 @@
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v, (kk, vv) => (kk[0] === '_' ? undefined : vv))); } catch (e) { /* stockage indisponible */ } };
   let scans = load(K.scans, []);
+  let fiches = load(K.fiches, []);
+  const busy = { on: false, msg: '', err: '', fiche: null };
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const MATS = () => window.PL_MATERIALS || [];
   function ago(ts) {
@@ -61,12 +63,32 @@
   });
   window.postMessage({ __plx: 'req' }, location.origin);
 
+  // Demandes à l'extension (relayées vers un onglet SNCF Connect) : promesse + progression
+  const waits = new Map();
+  window.addEventListener('message', (e) => {
+    if (e.source !== window || !e.data || e.data.__plx !== 'ev') return;
+    const w = waits.get(e.data.rid); if (!w) return;
+    const d = e.data.data || {};
+    if (d.type === 'progress') { w.prog(d); return; }
+    waits.delete(e.data.rid);
+    if (d.type === 'error') w.ko(new Error(d.msg || 'Erreur')); else w.ok(d);
+  });
+  function ask(cmd, req, prog) {
+    return new Promise((ok, ko) => {
+      const rid = Math.random().toString(36).slice(2);
+      const to = setTimeout(() => { waits.delete(rid); ko(new Error('Pas de réponse de SNCF Connect. Ouvre sncf-connect.com dans Firefox Nightly, puis réessaie.')); }, cmd === 'fast' ? 60000 : 45000);
+      waits.set(rid, { ok: (d) => { clearTimeout(to); ok(d); }, ko: (e) => { clearTimeout(to); ko(e); }, prog: prog || (() => {}) });
+      window.postMessage({ __plx: 'cmd', rid, cmd, req }, location.origin);
+    });
+  }
+
   /* ---------- Routeur ---------- */
   function route() {
     const p = (location.hash.replace(/^#\/?/, '') || '').split('/');
     if (p[0] === 'train' && p[1]) return { name: 'train', id: decodeURIComponent(p[1]), tab: 'trains', depth: 1 };
     if (p[0] === 'rames') return { name: 'rames', tab: 'rames', depth: 0 };
     if (p[0] === 'rame' && p[1]) return { name: 'rame', id: decodeURIComponent(p[1]), tab: 'rames', depth: 1 };
+    if (p[0] === 'fiche' && p[1]) return { name: 'fiche', id: decodeURIComponent(p[1]), tab: 'rames', depth: 1 };
     if (p[0] === 'reglages') return { name: 'reglages', tab: 'reglages', depth: 0 };
     if (p[0] === 'aide') return { name: 'aide', tab: 'reglages', depth: 1 };
     return { name: 'home', tab: 'trains', depth: 0 };
@@ -120,7 +142,7 @@
     armed = null;
     const r = cur;
     document.querySelectorAll('nav.tabs a').forEach((a, i) => { const on = a.dataset.tab === r.tab; a.classList.toggle('on', on); if (on) $('nav.tabs .bar').style.transform = 'translateX(' + (i * 100) + '%)'; if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-    const page = { home, train, rames, rame, reglages, aide }[r.name];
+    const page = { home, train, rames, rame, fiche, reglages, aide }[r.name];
     page(r);
     const top = $('#top');
     if (top) top.classList.toggle('scrolled', scrollY > 30);
@@ -173,26 +195,119 @@
     window.postMessage({ __plx: 'upd', scan: JSON.parse(JSON.stringify(sc, (k, v) => (k[0] === '_' ? undefined : v))) }, location.origin);
   }
 
-  // Catalogue des rames
+  // Rames : découvrir un train précis (n° + date) ou parcourir le catalogue des matériels
   function seatsOf(co) { return co.decks.reduce((a, d) => a + PLR.analyzeDeck(d).length, 0); }
+  const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  function findForm() {
+    const f = load(K.form, {});
+    const date = f.date && f.date >= today() ? f.date : today();
+    return '<form class="find" id="find" autocomplete="off"><h2>Découvrir un train</h2><p>Sa rame, ses sièges et ses équipements, sans réserver.</p>' +
+      '<div class="row2"><label class="fld"><span>N° de train</span><input name="no" inputmode="numeric" pattern="[0-9]*" required value="' + esc(f.no || '') + '" placeholder="6917"></label>' +
+      '<label class="fld"><span>Date</span><input name="date" type="date" required value="' + esc(date) + '"></label></div>' +
+      '<div class="row2"><label class="fld"><span>Gare de départ</span><input name="from" value="' + esc(f.from || '') + '" placeholder="Paris"></label>' +
+      '<label class="fld"><span>Gare d\'arrivée</span><input name="to" value="' + esc(f.to || '') + '" placeholder="Grenoble"></label></div>' +
+      '<small class="hint">Deux gares desservies par le train, dans l\'ordre du trajet.</small>' +
+      (busy.on ? '<p class="prog"><i></i>' + esc(busy.msg || 'Recherche…') + '</p>' : busy.err ? '<p class="warn">' + esc(busy.err) + '</p>' : '') +
+      '<button class="btn go block" type="submit"' + (busy.on ? ' disabled' : '') + '>Voir la rame</button>' +
+      (ext ? '' : '<p class="status"><i></i>Extension non détectée · <a href="#/aide">Installer</a></p>') + '</form>';
+  }
   function rames() {
     const ms = MATS();
-    app.innerHTML = topBar({ mini: 'Rames' }) + '<h1 class="title">Rames</h1><p class="lead">Les plans relevés voiture par voiture sur SNCF Connect. Ils servent aussi de plan de secours quand SNCF n\'en fournit pas.</p><div class="rule"></div>' +
+    app.innerHTML = topBar({ mini: 'Rames' }) + '<h1 class="title">Rames</h1>' + findForm() +
+      (fiches.length ? '<div class="sec"><h2>Trains consultés<span>' + fiches.length + '</span></h2><div class="rule"></div>' + fiches.map((x) => {
+        const t = x.train || {}, e = x.layout ? PLR.equip(x.layout, matOf(x)) : null;
+        return '<button class="dep" data-fiche="' + esc(x.id) + '"><span class="t">' + esc(t.dep) + '<small>' + esc(shortDate(x.q.date)) + '</small></span><span class="w"><b>' + esc(t.label) + ' ' + esc(t.no) + '</b><span>' + esc(t.from) + ' → ' + esc(t.to) + '</span></span><span class="f"><b class="ink">' + (e ? e.total : '–') + '</b><small>sièges</small></span></button>';
+      }).join('') + '</div>' : '') +
+      '<div class="sec"><h2>Catalogue des matériels<span>' + ms.length + '</span></h2><div class="rule"></div>' +
       ms.map((m) => '<button class="mat" data-mat="' + esc(m.id) + '"><span class="r"><b>' + esc(m.name.replace(/ \(\d+ places\)/, '')) + '</b><span class="c">' + m.total + '<small>places</small></span></span>' +
         '<span>' + esc(m.operator) + ' · ' + plural(m.coaches.length, 'voiture') + (m.first ? ' · ' + m.first + ' en 1re' : ' · classe unique') + '</span>' +
-        '<span class="ms">' + (PLR.strip ? PLR.strip(m) : '') + '</span></button>').join('');
+        '<span class="ms">' + (PLR.strip ? PLR.strip(m) : '') + '</span></button>').join('') + '</div>';
   }
+  const shortDate = (d) => { try { return new Date(d + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }); } catch (e) { return d; } };
+  function matOf(x) { const id = x.layout && PLR.identify(x.layout); return id ? id.m : null; }
+
+  // Bloc commun aux fiches : chiffres, équipements, plan, voiture par voiture
+  function inventory(layout, m) {
+    const e = PLR.equip(layout, m);
+    const uni = e.ouigo || !(e.cls[1] || e.cls[2]);
+    const figs = '<div class="figs"><div><b>' + e.total + '</b><small>sièges</small></div>' +
+      (uni ? '<div><b>' + e.total + '</b><small>classe unique</small></div><div><b>–</b><small></small></div>' : '<div><b>' + (e.cls[1] || '–') + '</b><small>en 1re</small></div><div><b>' + (e.cls[2] || '–') + '</b><small>en 2de</small></div>') +
+      '<div><b>' + e.coaches.length + '</b><small>voitures</small></div></div>';
+    const eq = [
+      [e.carre, 'places en carré', 'face à face, avec table'], [e.duo, 'places en duo', 'côte à côte'], [e.isole, 'places isolées', 'seul côté fenêtre ou couloir'],
+      [e.tablette, 'places à tablette', 'tablette fixe devant le siège'], [e.pmr, e.pmr > 1 ? 'places fauteuil roulant' : 'place fauteuil roulant', 'emplacement PMR'],
+      [e.bar, e.bar > 1 ? 'voitures-bar' : 'voiture-bar', ''], [e.wc, 'toilettes', ''], [e.bike, e.bike > 1 ? 'espaces vélo' : 'espace vélo', ''], [e.nursery, e.nursery > 1 ? 'espaces bébé' : 'espace bébé', 'table à langer'],
+      [e.coaches.filter((c) => c.decks.length > 1).length, e.coaches.filter((c) => c.decks.length > 1).length > 1 ? 'voitures à 2 salles' : 'voiture à 2 salles', 'salle basse et salle haute'],
+    ].filter((x) => x[0] > 0);
+    const eqHtml = '<div class="sec"><h2>Équipements</h2><div class="rule"></div><div class="eq">' + eq.map(([n, l, d]) => '<div><b>' + n + '</b><span>' + esc(l) + (d ? '<small>' + esc(d) + '</small>' : '') + '</span></div>').join('') + '</div>' +
+      '<p class="hint">Relevé sur le plan SNCF. Les prises et le wifi n\'y figurent pas.</p></div>';
+    const rows = e.coaches.map((c) => {
+      const kinds = Object.keys(c.cls);
+      const lab = c.bar ? 'Voiture-bar' : c.nomap ? 'Plan non fourni' : kinds.map((k) => (k === 'u' ? 'Classe unique' : k === '1' ? '1re' : '2de') + (kinds.length > 1 ? ' ' + c.cls[k] : '')).join(' + ') + (c.decks.length > 1 ? ' · basse ' + (c.decks.find((d) => d.t === 'B') || {}).seats + ', haute ' + (c.decks.find((d) => d.t === 'T') || {}).seats : '');
+      const n = c.decks.reduce((a, d) => a + d.seats, 0);
+      return '<tr><td>' + esc(c.n) + '</td><td>' + esc(lab) + '</td><td class="n">' + (n || '–') + '</td></tr>';
+    }).join('');
+    return { figs, eqHtml, table: '<div class="sec"><h2>Voiture par voiture</h2><table class="co"><thead><tr><th>Voiture</th><th>Aménagement</th><th class="n">Sièges</th></tr></thead><tbody>' + rows + '</tbody></table></div>' };
+  }
+
   function rame(r) {
     const m = MATS().find((x) => x.id === r.id);
     if (!m) { go('#/rames', 'pop'); return; }
     const pal = window.PL3D && PL3D.PAL[PL3D.PAL_OF[m.id]];
-    const rows = m.coaches.map((c) => '<tr><td>' + esc(c.n) + '</td><td>' + (c.decks.length ? (/OUIGO/.test(m.operator) ? 'Classe unique' : String(c.cls) === '1' ? '1re classe' : '2de classe') + (c.decks.length > 1 ? ' · 2 salles' : '') : 'Voiture-bar') + '</td><td class="n">' + (c.decks.length ? seatsOf(c) : '–') + '</td></tr>').join('');
+    const inv = inventory({ coaches: m.coaches }, m);
     app.innerHTML = topBar({ back: '#/rames', mini: m.name }) +
       '<h1 class="title" style="font-size:34px">' + esc(m.name.replace(/ \(\d+ places\)/, '')) + '</h1><p class="lead" style="margin-bottom:0">' + esc(m.operator) + (pal ? ' · ' + esc(pal.label) : '') + '</p>' +
-      '<div class="figs"><div><b>' + m.total + '</b><small>places</small></div><div><b>' + (m.first || '–') + '</b><small>en 1re</small></div><div><b>' + (m.total - (m.first || 0)) + '</b><small>' + (m.first ? 'en 2de' : 'classe unique') + '</small></div><div><b>' + m.coaches.length + '</b><small>voitures</small></div></div>' +
-      '<div id="rv"></div>' +
-      '<div class="sec"><h2>Voiture par voiture</h2><table class="co"><thead><tr><th>Voiture</th><th>Aménagement</th><th class="n">Places</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+      inv.figs + '<div id="rv"></div>' + inv.eqHtml + inv.table;
     view = PLR.render($('#rv'), { id: 'cat-' + m.id, demo: true, ts: Date.now(), cls: '2', mode: 'catalog', material: m.id, layout: null, free: [], notes: [], train: { label: m.name } }, { noHead: true });
+  }
+
+  // Fiche d'un train précis (lecture du plan SNCF, aucune simulation)
+  function fiche(r) {
+    const x = fiches.find((f) => f.id === r.id);
+    if (!x) { go('#/rames', 'pop'); return; }
+    const t = x.train || {};
+    const m = x.layout ? matOf(x) : null;
+    const tmpl = !x.layout && m;
+    const inv = x.layout ? inventory(x.layout, m) : null;
+    const cls = load(K.form, {}).cls || '2';
+    app.innerHTML = topBar({ back: '#/rames', mini: (t.label || '') + ' ' + (t.no || '') }) +
+      '<div class="hd"><div class="k">' + esc(shortDate(x.q.date)) + ' · ' + esc(t.label) + ' ' + esc(t.no) + '</div>' +
+      '<div class="tt">' + esc(t.dep) + '<i>→</i>' + esc(t.arr) + '</div><div class="rt">' + esc(t.from) + ' → ' + esc(t.to) + '</div>' +
+      '<div class="m"><b>' + (m ? esc(m.name.replace(/ \(\d+ places\)/, '')) : 'Matériel non reconnu') + '</b><span>Plan lu ' + esc(ago(x.ts)) + '</span></div>' +
+      (x.notes || []).map((n) => '<p class="note">' + esc(n) + '</p>').join('') + '</div>' +
+      (inv ? inv.figs : '<p class="warn">SNCF ne fournit pas le plan de ce train.' + (tmpl ? '' : ' Essaie la veille ou le jour du départ.') + '</p>') +
+      '<div class="sec"><div class="seg" role="radiogroup" aria-label="Classe">' + [['2', '2de classe'], ['1', '1re classe']].map(([v, l]) => '<button type="button" role="radio" aria-checked="' + (cls === v) + '" class="' + (cls === v ? 'on' : '') + '" data-cls="' + v + '">' + l + '</button>').join('') + '<i style="width:calc((100% - 6px) / 2);transform:translateX(' + (cls === '1' ? 100 : 0) + '%)"></i></div>' +
+      (busy.on && busy.fiche === x.id ? '<p class="prog"><i></i>' + esc(busy.msg || 'Simulations…') + '</p>' : busy.err && busy.fiche === x.id ? '<p class="warn">' + esc(busy.err) + '</p>' : '') +
+      '<button class="btn go block" data-probe="' + esc(x.id) + '"' + (busy.on ? ' disabled' : '') + '>Voir les places libres (20 s)</button><small class="hint">Simule des réservations sans paiement, puis les retire.</small></div>' +
+      (x.layout ? '<div id="rv"></div>' + inv.eqHtml + inv.table : '') +
+      '<div class="sec"><button class="btn text" data-delfiche="' + esc(x.id) + '">Retirer de la liste</button></div>';
+    if (x.layout) view = PLR.render($('#rv'), { id: 'fiche-' + x.id, ts: x.ts, cls: '2', mode: 'catalog', layout: x.layout, forward: x.forward, free: [], notes: [], train: { label: t.label, number: t.no } }, { noHead: false });
+  }
+
+  async function submitFind(form) {
+    const f = Object.fromEntries(new FormData(form).entries());
+    f.no = String(f.no || '').replace(/\D/g, '');
+    save(K.form, Object.assign(load(K.form, {}), f));
+    if (!f.no || !f.date) return;
+    if (!f.from || !f.to) { busy.err = 'Ajoute deux gares desservies par le train (la recherche par numéro seul arrive bientôt).'; render(); return; }
+    busy.on = true; busy.err = ''; busy.msg = 'Connexion à SNCF Connect…'; busy.fiche = null; render();
+    try {
+      const d = await ask('info', { no: f.no, date: f.date, from: f.from.trim(), to: f.to.trim() }, (p) => { busy.msg = p.msg; const el = $('.prog'); if (el) el.lastChild.textContent = p.msg; });
+      const x = Object.assign({ id: f.no + '-' + f.date }, d.info);
+      x.train = Object.assign({}, x.train, { from: x.train.from || x.q.from, to: x.train.to || x.q.to });
+      fiches = [x].concat(fiches.filter((y) => y.id !== x.id)).slice(0, 12); save(K.fiches, fiches);
+      busy.on = false; sessionStorage.setItem('pl_nav', '1'); go('#/fiche/' + encodeURIComponent(x.id), 'push');
+    } catch (e) { busy.on = false; busy.err = e.message; render(); }
+  }
+  async function probe(id) {
+    const x = fiches.find((f) => f.id === id); if (!x) return;
+    const cls = load(K.form, {}).cls || '2';
+    busy.on = true; busy.err = ''; busy.fiche = id; busy.msg = 'Simulations en cours…'; render();
+    try {
+      const d = await ask('fast', { from: x.q.from, to: x.q.to, day: x.q.date, time: x.train.dep, travelId: x.train.travelId, no: x.q.no, cls }, (p) => { busy.msg = p.msg; const el = $('.prog'); if (el) el.lastChild.textContent = p.msg; });
+      busy.on = false;
+      if (d.scan) { scans = [d.scan].concat(scans.filter((s) => s.id !== d.scan.id)).slice(0, 60); save(K.scans, scans); sessionStorage.setItem('pl_nav', '1'); go('#/train/' + encodeURIComponent(d.scan.id), 'open'); }
+    } catch (e) { busy.on = false; busy.err = e.message; render(); }
   }
 
   // Réglages
@@ -242,11 +357,23 @@
 
   /* ---------- Événements ---------- */
   app.addEventListener('click', (e) => {
-    const t = e.target.closest('[data-train],[data-mat],[data-back],[data-del],[data-theme-set],[data-forget],[data-wipe]');
+    const t = e.target.closest('[data-train],[data-mat],[data-fiche],[data-probe],[data-delfiche],[data-cls],[data-back],[data-del],[data-theme-set],[data-forget],[data-wipe]');
     if (!t) return;
     const d = t.dataset;
     if (d.train) { sessionStorage.setItem('pl_nav', '1'); lastOpen = d.train; shared(false, t); go('#/train/' + encodeURIComponent(d.train), 'open'); }
     else if (d.mat) { sessionStorage.setItem('pl_nav', '1'); go('#/rame/' + encodeURIComponent(d.mat), 'push'); }
+    else if (d.fiche) { busy.err = ''; sessionStorage.setItem('pl_nav', '1'); go('#/fiche/' + encodeURIComponent(d.fiche), 'push'); }
+    else if (d.probe) { if (!busy.on) probe(d.probe); }
+    else if (d.cls) {
+      save(K.form, Object.assign(load(K.form, {}), { cls: d.cls }));
+      const seg = t.parentElement, i = [...seg.querySelectorAll('button')].indexOf(t);
+      seg.querySelectorAll('button').forEach((b) => { b.classList.toggle('on', b === t); b.setAttribute('aria-checked', b === t); });
+      seg.querySelector('i').style.transform = 'translateX(' + (i * 100) + '%)';
+    }
+    else if (d.delfiche) {
+      if (armed !== 'delfiche') { armed = 'delfiche'; t.textContent = 'Toucher à nouveau pour retirer'; return; }
+      fiches = fiches.filter((x) => x.id !== d.delfiche); save(K.fiches, fiches); go('#/rames', 'pop');
+    }
     else if (d.back) back(d.back);
     else if (d.del) {
       if (armed !== 'del') { armed = 'del'; t.textContent = 'Toucher à nouveau pour supprimer'; return; }
@@ -265,12 +392,13 @@
       scans = []; save(K.scans, scans); render();
     }
   });
+  app.addEventListener('submit', (e) => { if (e.target.id === 'find') { e.preventDefault(); if (!busy.on) submitFind(e.target); } });
   document.querySelector('nav.tabs').addEventListener('click', (e) => {
     const a = e.target.closest('a'); if (!a) return;
     if (a.getAttribute('href') === location.hash || (a.getAttribute('href') === '#/' && !location.hash)) { e.preventDefault(); window.scrollTo({ top: 0, behavior: reduce.matches ? 'auto' : 'smooth' }); }
   });
   addEventListener('scroll', () => { const top = $('#top'); if (top) top.classList.toggle('scrolled', scrollY > 30); }, { passive: true });
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (cur.name === 'train' || cur.name === 'rame') render(); });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (cur.name === 'train' || cur.name === 'rame' || cur.name === 'fiche') render(); });
 
   fetch('version.json').then((r) => r.json()).then((v) => { window.PL_VERSION = v.version; }).catch(() => {});
   const st = document.createElement('style'); st.textContent = PLR.CSS; document.head.appendChild(st);

@@ -65,6 +65,37 @@
     return (deck._seats = seats);
   }
 
+  // Inventaire d'une rame : places par classe, voiture et salle, aménagements et équipements.
+  function equip(layout, mat) {
+    const res = { total: 0, cls: { 1: 0, 2: 0 }, coaches: [], wc: 0, bike: 0, nursery: 0, racks: 0, stairs: 0, pmr: 0, tablette: 0, carre: 0, duo: 0, isole: 0, bar: 0, tables: 0 };
+    const ouigo = !!(mat && /OUIGO/.test(mat.operator));
+    for (const co of (layout && layout.coaches) || []) {
+      const row = { n: co.n, decks: [], cls: {}, bar: false, nomap: !!co.nomap };
+      if (!co.decks || !co.decks.length) { row.bar = !co.nomap; if (row.bar) res.bar++; res.coaches.push(row); continue; }
+      for (const d of co.decks) {
+        const cells = d._cells || (d._cells = parseCells(d.cells));
+        const seats = analyzeDeck(d);
+        for (const x of cells) {
+          if (x.type === 'WC') res.wc++; else if (x.type === 'BIKE') res.bike++; else if (x.type === 'NURSERY') res.nursery++;
+          else if (x.type === 'LUGGAGE_RACK') res.racks++; else if (x.type === 'STAIRS') res.stairs++; else if (x.type === 'TABLE') res.tables++;
+        }
+        for (const st of seats) {
+          const cl = ouigo ? 'u' : seatClass(co, d, st.num, mat);
+          row.cls[cl] = (row.cls[cl] || 0) + 1;
+          if (cl === '1' || cl === '2') res.cls[cl]++;
+          if (st.st === 'W') res.pmr++; if (st.st === 'S') res.tablette++;
+          if (/carré/.test(st.group)) res.carre++; else if (st.group === 'duo') res.duo++; else res.isole++;
+        }
+        row.decks.push({ t: d.t, seats: seats.length });
+        res.total += seats.length;
+      }
+      res.coaches.push(row);
+    }
+    res.stairs = Math.round(res.stairs / 2);   // un escalier occupe en général deux cases
+    res.ouigo = ouigo;
+    return res;
+  }
+
   const seatCount = (d) => (d.cells || '').split(';').filter((s) => { const p = s.split(','); return p[4] === 'SEAT' && p[6]; }).length;
   const baseN = (n) => (+n > 10 && +n <= 20 ? +n - 10 : +n);
   function sigOf(coaches) { return coaches.map((c) => baseN(c.n) + '[' + c.decks.map((d) => d.t + seatCount(d)).join('/') + ']').join(' '); }
@@ -636,7 +667,7 @@
 
   function strip(m) { const L = { coaches: m.coaches }; const html = trainStrip(L, { free: [], train: { label: m.operator } }, null, m); return html.replace(/^<div class="plr-strip">/, '').replace(/<\/div>$/, ''); }
 
-  const API = { strip, parseCells, analyzeDeck, seatIndex, seatInfo, freeList, summary, render, CSS, normNum, identify, guessMaterial, sigOf };
+  const API = { strip, parseCells, analyzeDeck, equip, ctxOf, seatIndex, seatInfo, freeList, summary, render, CSS, normNum, identify, guessMaterial, sigOf };
   G.PLR = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })(typeof globalThis !== 'undefined' ? globalThis : window);

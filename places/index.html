@@ -150,6 +150,34 @@ a{color:inherit}
 .stops li{display:grid;grid-template-columns:62px 1fr;gap:10px;padding:10px 0;border-bottom:1px solid var(--pl-line)}
 .stops b{font:700 18px/1.2 var(--disp)}
 .stops small{display:block;font-size:12.5px;color:var(--pl-ink3)}
+.find + .find{margin-top:14px}
+.stops li.now{background:linear-gradient(90deg,var(--pl-go-soft),transparent 70%)}
+.stops s{display:block;font:500 13px var(--text);color:var(--pl-ink3)}
+.stops em{font-style:normal;color:#c0392b}
+.lv{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px 0}
+.lv b{display:block;font:800 26px/1.1 var(--disp)}
+.lv b.late{color:#c0392b}
+.lv b.ok{color:var(--pl-go-ink)}
+.lv small{font-size:13px;color:var(--pl-ink3)}
+.qtrain{padding:12px 0 4px}
+.qdir{display:block;font-style:normal;font-size:12.5px;color:var(--pl-ink3);margin-bottom:6px}
+.qstrip{display:flex;gap:2px;height:34px}
+.qstrip .car,.qstrip .eng{display:flex;align-items:center;justify-content:center;border-radius:5px;font:700 13px var(--disp);background:var(--pl-bg2);border:1px solid var(--pl-line);min-width:0;cursor:pointer;transition:background-color 160ms ease}
+.qstrip .eng{background:var(--pl-ink);border-color:var(--pl-ink);cursor:default}
+.qstrip .eng:first-child{border-radius:14px 5px 5px 5px}
+.qstrip .car.on{background:var(--pl-go);border-color:var(--pl-go);color:#fff}
+.qtxt{font-size:15px;line-height:1.4;margin:10px 0 4px}
+.crow{display:grid;grid-template-columns:58px 1fr;gap:10px;width:100%;text-align:left;padding:13px 0;border:0;border-bottom:1px solid var(--pl-line);background:none;color:inherit;font:inherit;cursor:pointer}
+.crow .t{font:800 20px/1.1 var(--disp)}
+.crow .t small{display:block;font:500 13px var(--text);color:var(--pl-ink3)}
+.crow .w > *{display:block}
+.crow .w b{font-size:15.5px}
+.crow .w span{font-size:13.5px;color:var(--pl-ink2);margin-top:2px}
+.crow .mute{color:var(--pl-ink3)}
+.crow .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.crow .tags i{font-style:normal;font-size:12.5px;font-weight:600;padding:3px 8px;border-radius:999px;background:var(--pl-bg2)}
+.crow .tags i.g{background:var(--pl-go-soft);color:var(--pl-go-ink)}
+.crow .tags i.r{background:#fdecea;color:#b3261e}
 table.co{width:100%;border-collapse:collapse;margin-top:6px;font-size:15px}
 table.co th{font:600 13px var(--text);color:var(--pl-ink3);text-align:left;padding:8px 0;border-bottom:1px solid var(--pl-line)}
 table.co td{padding:10px 0;border-bottom:1px solid var(--pl-line)}

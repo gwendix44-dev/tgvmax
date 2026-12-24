@@ -4,7 +4,7 @@
   'use strict';
   const $ = (s, r) => (r || document).querySelector(s);
   const app = $('#app');
-  const K = { scans: 'pl_scans', dir: 'pl_dir', theme: 'pl_theme', fiches: 'pl_fiches', form: 'pl_form' };
+  const K = { scans: 'pl_scans', dir: 'pl_dir', theme: 'pl_theme', fiches: 'pl_fiches', form: 'pl_form', cmp: 'pl_cmp', cmpForm: 'pl_cmpform' };
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   let ext = false, view = null, armed = null, lastOpen = null;
   const scroll = {};                       // position de défilement par page
@@ -14,6 +14,8 @@
   let scans = load(K.scans, []);
   let fiches = load(K.fiches, []);
   const busy = { on: false, msg: '', err: '', fiche: null };
+  let compared = load(K.cmp, null);
+  const cbusy = { on: false, msg: '', err: '' };
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const MATS = () => window.PL_MATERIALS || [];
   function ago(ts) {
@@ -77,7 +79,7 @@
   function ask(cmd, req, prog, part) {
     return new Promise((ok, ko) => {
       const rid = Math.random().toString(36).slice(2);
-      const to = setTimeout(() => { waits.delete(rid); ko(new Error('Pas de réponse de SNCF Connect. Ouvre sncf-connect.com dans Firefox Nightly, puis réessaie.')); }, cmd === 'fast' ? 90000 : 45000);
+      const to = setTimeout(() => { waits.delete(rid); ko(new Error('Pas de réponse de SNCF Connect. Ouvre sncf-connect.com dans Firefox Nightly, puis réessaie.')); }, cmd === 'fast' ? 90000 : cmd === 'compare' ? 120000 : 45000);
       waits.set(rid, { ok: (d) => { clearTimeout(to); ok(d); }, ko: (e) => { clearTimeout(to); ko(e); }, prog: prog || (() => {}), part });
       window.postMessage({ __plx: 'cmd', rid, cmd, req }, location.origin);
     });
@@ -214,7 +216,7 @@
   }
   function rames() {
     const ms = MATS();
-    app.innerHTML = topBar({ mini: 'Rames' }) + '<h1 class="title">Rames</h1>' + findForm() +
+    app.innerHTML = topBar({ mini: 'Rames' }) + '<h1 class="title">Rames</h1>' + findForm() + cmpForm() + cmpHtml() +
       (fiches.length ? '<div class="sec"><h2>Trains consultés<span>' + fiches.length + '</span></h2><div class="rule"></div>' + fiches.map((x) => {
         const t = x.train || {}, e = x.layout ? PLR.equip(x.layout, matOf(x)) : null;
         return '<button class="dep" data-fiche="' + esc(x.id) + '"><span class="t">' + esc(t.dep) + '<small>' + esc(shortDate(x.q.date)) + '</small></span><span class="w"><b>' + esc(t.label) + ' ' + esc(t.no) + '</b><span>' + esc(t.from) + ' → ' + esc(t.to) + '</span></span><span class="f"><b class="ink">' + (e ? e.total : '–') + '</b><small>sièges</small></span></button>';
@@ -224,6 +226,54 @@
         '<span>' + esc(m.operator) + ' · ' + plural(m.coaches.length, 'voiture') + (m.first ? ' · ' + m.first + ' en 1re' : ' · classe unique') + '</span>' +
         '<span class="ms">' + (PLR.strip ? PLR.strip(m) : '') + '</span></button>').join('') + '</div>';
   }
+  /* ---------- Comparer les trains d'un trajet (lecture seule) ---------- */
+  function cmpForm() {
+    const f = load(K.cmpForm, {});
+    const date = f.date && f.date >= today() ? f.date : today();
+    return '<form class="find" id="cmp" autocomplete="off"><h2>Comparer les trains d\'un trajet</h2><p>Matériel, sièges, services et places libres quand SNCF publie le plan. Sans réserver.</p>' +
+      '<div class="row2"><label class="fld"><span>Départ</span><input name="from" required value="' + esc(f.from || '') + '" placeholder="Nantes"></label>' +
+      '<label class="fld"><span>Arrivée</span><input name="to" required value="' + esc(f.to || '') + '" placeholder="Paris"></label></div>' +
+      '<div class="row2"><label class="fld"><span>Date</span><input name="date" type="date" required value="' + esc(date) + '"></label>' +
+      '<label class="fld"><span>À partir de</span><input name="time" type="time" value="' + esc(f.time || '07:00') + '"></label></div>' +
+      (cbusy.on ? '<p class="prog"><i></i>' + esc(cbusy.msg || 'Recherche…') + '</p>' : cbusy.err ? '<p class="warn">' + esc(cbusy.err) + '</p>' : '') +
+      '<button class="btn go block" type="submit"' + (cbusy.on || busy.on ? ' disabled' : '') + '>Comparer (6 trains, ~20 s)</button></form>';
+  }
+  const svcShort = (l) => { const a = String(l).split(/:\s*/)[0]; if (/wifi/i.test(a)) return 'Wifi'; if (/prise/i.test(a)) return 'Prises'; if (/bar|restaura/i.test(a)) return 'Bar'; if (/v[ée]lo/i.test(a)) return 'Vélo'; if (/clim/i.test(a)) return null; return null; };
+  function cmpHtml() {
+    if (!compared || !compared.rows) return '';
+    const c = compared;
+    return '<div class="sec cmp"><h2>' + esc(c.q.from) + ' → ' + esc(c.q.to) + '<span>' + esc(shortDate(c.q.date)) + ' · ' + esc(ago(c.ts)) + '</span></h2><div class="rule"></div>' + c.rows.map((r, i) => {
+      const comp = r.detail && r.detail.composition.length ? r.detail.composition.map((l) => l.replace(/^1 train\s*«\s*/, '').replace(/\s*»/, '').replace(/^1 train\s*-\s*/, '')).join(' + ') : '';
+      const svc = r.detail ? [...new Set(r.detail.services.map(svcShort).filter(Boolean))] : [];
+      const plan = r.plan ? (r.plan.cls === 'u' ? r.plan.free + ' places libres sur ' + r.plan.seats : r.plan.free + ' libres en ' + (r.plan.cls === '1' ? '1re' : '2de') + ' sur ' + r.plan.seats) : '';
+      const sale = [r.c2 ? '' : '2de complète', r.c1 || /ouigo/i.test(r.label) ? '' : '1re complète'].filter(Boolean).join(' · ');
+      return '<button class="crow" data-cmp-open="' + i + '"><span class="t">' + esc(r.dep) + '<small>' + esc(r.arr) + '</small></span><span class="w"><b>' + esc(r.label) + ' ' + esc(r.no) + '</b>' +
+        (comp ? '<span>' + esc(comp) + '</span>' : '<span class="mute">Composition pas encore publiée</span>') +
+        (svc.length || plan || sale ? '<span class="tags">' + svc.map((x) => '<i>' + esc(x) + '</i>').join('') + (plan ? '<i class="g">' + esc(plan) + '</i>' : '') + (sale ? '<i class="r">' + esc(sale) + '</i>' : '') + '</span>' : '') +
+        (r.err ? '<span class="mute">' + esc(r.err) + '</span>' : '') + '</span></button>';
+    }).join('') + '<small class="hint">Places libres : relevées sur le plan SNCF au moment de la comparaison (1re ou OUIGO). Touche un train pour sa fiche complète.</small></div>';
+  }
+  async function submitCmp(form) {
+    const f = Object.fromEntries(new FormData(form).entries());
+    save(K.cmpForm, f);
+    if (!f.from || !f.to || !f.date) return;
+    cbusy.on = true; cbusy.err = ''; cbusy.msg = 'Connexion à SNCF Connect…'; render();
+    try {
+      const d = await ask('compare', { from: f.from.trim(), to: f.to.trim(), date: f.date, time: f.time || '00:00' }, (p) => { cbusy.msg = p.msg; const el = $('#cmp .prog'); if (el) el.lastChild.textContent = p.msg; });
+      compared = d.compare; save(K.cmp, compared);
+      cbusy.on = false; render();
+      const el = $('.cmp'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (e) { cbusy.on = false; cbusy.err = e.message; render(); }
+  }
+  function openCompared(i) {
+    const r = compared && compared.rows[+i];
+    if (!r || !r.fiche) return;
+    const x = Object.assign({ id: r.no + '-' + compared.q.date }, r.fiche);
+    x.train = Object.assign({}, x.train, { from: (x.train && x.train.from) || x.q.from, to: (x.train && x.train.to) || x.q.to });
+    fiches = [x].concat(fiches.filter((y) => y.id !== x.id)).slice(0, 12); save(K.fiches, fiches);
+    sessionStorage.setItem('pl_nav', '1'); go('#/fiche/' + encodeURIComponent(x.id), 'push');
+  }
+
   const shortDate = (d) => { try { return new Date(d + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }); } catch (e) { return d; } };
   function matOf(x) {
     const id = x.layout && PLR.identify(x.layout);
@@ -287,7 +337,7 @@
     const extra = (dt && dt.composition.length ? '<div class="sec"><h2>Composition annoncée</h2><div class="rule"></div>' + dt.composition.map((l) => '<p class="line">' + esc(l.replace(/«\s*|\s*»/g, '')) + '</p>').join('') +
         (rames > 1 && lay ? '<p class="hint">' + rames + ' rames accouplées : le plan et les chiffres ci-dessus portent sur une seule rame.</p>' : '') + '</div>' : '') +
       (dt && dt.services.length ? '<div class="sec"><h2>Services à bord</h2><div class="rule"></div><div class="chips">' + dt.services.map((l) => { const [a, b] = l.split(/:\s*/); return '<span' + (/hors service|indisponible/i.test(b || '') ? ' class="off"' : '') + '>' + esc(a) + '</span>'; }).join('') + '</div></div>' : '') +
-      (dt && dt.stops.length ? '<div class="sec"><h2>Arrêts<span>' + dt.stops.length + '</span></h2><div class="rule"></div><ol class="stops">' + dt.stops.map((st) => '<li><b>' + esc(st.time) + '</b><span>' + esc(st.name) + (st.platform ? '<small>' + esc(st.platform) + '</small>' : '') + '</span></li>').join('') + '</ol></div>' : '');
+      '<div id="stops">' + stopsHtml(dt) + '</div>';
     const cls = load(K.form, {}).cls || '2';
     app.innerHTML = topBar({ back: '#/rames', mini: (t.label || '') + ' ' + (t.no || '') }) +
       '<div class="hd"><div class="k">' + esc(shortDate(x.q.date)) + ' · ' + esc(t.label) + ' ' + esc(t.no) + '</div>' +
@@ -298,10 +348,93 @@
       '<div class="sec"><div class="seg" role="radiogroup" aria-label="Classe">' + [['2', '2de classe'], ['1', '1re classe']].map(([v, l]) => '<button type="button" role="radio" aria-checked="' + (cls === v) + '" class="' + (cls === v ? 'on' : '') + '" data-cls="' + v + '">' + l + '</button>').join('') + '<i style="width:calc((100% - 6px) / 2);transform:translateX(' + (cls === '1' ? 100 : 0) + '%)"></i></div>' +
       (busy.on && busy.fiche === x.id ? '<p class="prog"><i></i>' + esc(busy.msg || 'Simulations…') + '</p>' : busy.err && busy.fiche === x.id ? '<p class="warn">' + esc(busy.err) + '</p>' : '') +
       (t.travelId ? '<button class="btn go block" data-probe="' + esc(x.id) + '"' + (busy.on ? ' disabled' : '') + '>Voir les places libres (20 s)</button><small class="hint">Simule des réservations sans paiement, puis les retire.</small>' : '<small class="hint">Train non vendu sur SNCF Connect pour ce trajet : pas de recherche de places libres.</small>') + '</div>' +
+      '<div id="live">' + liveHtml(x) + '</div>' + quaiHtml(x) +
       (lay ? '<div id="rv"></div>' + inv.eqHtml : '') + extra + (lay ? inv.table : '') +
       '<div class="sec"><button class="btn text" data-delfiche="' + esc(x.id) + '">Retirer de la liste</button></div>';
-    if (lay) view = PLR.render($('#rv'), { id: 'fiche-' + x.id, ts: x.ts, cls: '2', mode: 'catalog', layout: x.layout || null, material: x.layout ? undefined : m.id, forward: x.forward, free: [], notes: [], train: { label: t.label, number: t.no } }, { noHead: false });
+    if (lay) view = PLR.render($('#rv'), { id: 'fiche-' + x.id, ts: x.ts, cls: '2', mode: 'catalog', layout: x.layout || null, material: x.layout ? undefined : m.id, forward: x.forward || fwdFromDetail(dt), free: [], notes: [], train: { label: t.label, number: t.no } }, { noHead: false });
+    startLive(x);
   }
+
+  /* ---------- Suivi en direct (fiche horaire SNCF, lecture seule) ---------- */
+  const hm = (v) => { const m = /^(\d{1,2}):(\d{2})$/.exec(v || ''); return m ? +m[1] * 60 + +m[2] : null; };
+  function delayOf(st) { const a = hm(st.time), b = hm(st.newTime); if (a == null || b == null) return 0; let d = b - a; if (d < -600) d += 1440; return d; }
+  function stopsHtml(dt) {
+    if (!dt || !dt.stops || !dt.stops.length) return '';
+    return '<div class="sec"><h2>Arrêts<span>' + dt.stops.length + '</span></h2><div class="rule"></div><ol class="stops">' + dt.stops.map((st) => {
+      const late = st.newTime && st.newTime !== st.time;
+      return '<li' + (st.state ? ' class="now"' : '') + '><b>' + (late ? '<s>' + esc(st.time) + '</s><em>' + esc(st.newTime) + '</em>' : esc(st.time)) + '</b><span>' + esc(st.name) +
+        ((st.platform || st.stop || st.info) ? '<small>' + esc([st.platform, st.stop, st.info].filter(Boolean).join(' · ')) + '</small>' : '') + '</span></li>';
+    }).join('') + '</ol></div>';
+  }
+  function liveHtml(x) {
+    const dt = x.detail;
+    if (!dt || !dt.stops || !dt.stops.length || x.q.date < today()) return '';
+    const first = dt.stops[0], d0 = Math.max(...dt.stops.map(delayOf));
+    const here = (dt.stops.find((s) => s.here) || {}).here || '';
+    const plat = dt.departure || first.platform || '';
+    const msgs = (dt.messages || []).slice(0, 3);
+    return '<div class="sec live"><h2>En direct<span>' + (dt.ts ? 'mis à jour ' + esc(ago(dt.ts)) : '') + '</span></h2><div class="rule"></div>' +
+      '<div class="lv"><div><b class="' + (d0 > 0 ? 'late' : 'ok') + '">' + (d0 > 0 ? '+' + d0 + ' min' : 'À l\'heure') + '</b><small>' + (d0 > 0 ? 'retard annoncé' : 'aucun retard annoncé') + '</small></div>' +
+      '<div><b>' + esc(plat ? plat.replace(/^Voie\s*/i, '') : '–') + '</b><small>' + (plat ? 'voie de départ · ' + esc(first.name.replace(/\s+-\s+Hall.*$/i, '')) : 'voie pas encore affichée') + '</small></div></div>' +
+      (here ? '<p class="line">' + esc(here) + '</p>' : '') +
+      msgs.map((m) => '<p class="' + (m.level === 'warn' ? 'warn' : 'note') + '"><b>' + esc(m.title) + '</b> ' + esc(m.text.slice(0, 220)) + '</p>').join('') +
+      '<small class="hint">Infos SNCF, actualisées chaque minute tant que cette page est ouverte.</small></div>';
+  }
+  let liveT = null;
+  function startLive(x) {
+    clearInterval(liveT);
+    if (!ext || !x.detail || x.q.date < today() || x.q.date > tomorrow()) return;
+    const tick = async () => {
+      if (!cur || cur.name !== 'fiche' || cur.id !== x.id || document.hidden) return;
+      try {
+        const d = await ask('detail', { no: x.q.no, date: x.q.date });
+        if (!d.detail) return;
+        x.detail = Object.assign({}, x.detail, d.detail, { composition: d.detail.composition.length ? d.detail.composition : x.detail.composition, services: d.detail.services.length ? d.detail.services : x.detail.services });
+        save(K.fiches, fiches);
+        const a = $('#live'), b = $('#stops');
+        if (a) a.innerHTML = liveHtml(x);
+        if (b) b.innerHTML = stopsHtml(x.detail);
+      } catch (e) { /* hors ligne : on réessaie à la minute suivante */ }
+    };
+    if (!x.detail.ts || Date.now() - x.detail.ts > 30000) tick();
+    liveT = setInterval(tick, 60000);
+  }
+  const tomorrow = () => { const d = new Date(Date.now() + 864e5); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+
+  /* ---------- Sur le quai : position de chaque voiture depuis la tête du train ---------- */
+  function carsOf(dt) {
+    const out = [];
+    for (const rm of (dt && dt.rames) || []) for (const c of rm.cars) out.push(c);
+    return out;
+  }
+  // Sens de la marche au départ : voiture 1 côté tête (W) ou côté queue (E), dans la rame qui la contient
+  function fwdFromDetail(dt) {
+    for (const rm of (dt && dt.rames) || []) {
+      const nums = rm.cars.filter((c) => /^\d+$/.test(c.n));
+      if (nums.length < 2) continue;
+      const lo = nums.reduce((a, c) => (+c.n < +a.n ? c : a)), hi = nums.reduce((a, c) => (+c.n > +a.n ? c : a));
+      if (+lo.n % 10 === 1 || +lo.n === 1) return lo.at < hi.at ? 'W' : 'E';
+    }
+    return null;
+  }
+  function quaiHtml(x) {
+    const dt = x.detail, cars = carsOf(dt), len = dt && dt.length;
+    const nums = cars.filter((c) => c.n);
+    if (!nums.length || !len) return '';
+    const sel = nums.find((c) => c.n === (quaiSel[x.id] || '')) || nums.find((c) => +c.n === 1) || nums[0];
+    const idx = nums.indexOf(sel) + 1;
+    const m = Math.round(sel.at / 100);
+    const strip = cars.map((c) => {
+      const w = c.n ? 1 : 0.7;
+      return '<span class="' + (c.n ? (c === sel ? 'car on' : 'car') : 'eng') + '" style="flex:' + w + '"' + (c.n ? ' data-quai="' + esc(c.n) + '"' : '') + '>' + (c.n ? esc(String(+c.n)) : '') + '</span>';
+    }).join('');
+    const plat = dt.departure || (dt.stops && dt.stops[0] && dt.stops[0].platform) || '';
+    return '<div class="sec quai"><h2>Sur le quai</h2><div class="rule"></div>' +
+      '<div class="qtrain"><i class="qdir">Tête du train ◀ sens de départ</i><div class="qstrip">' + strip + '</div></div>' +
+      '<p class="qtxt"><b>Voiture ' + esc(String(+sel.n)) + '</b> : ' + (idx === 1 ? '1re' : idx + 'e') + ' voiture en partant de la tête, à environ <b>' + m + ' m</b> de l\'avant du train' + (len ? ' (train de ' + Math.round(len / 100) + ' m)' : '') + '.' + (plat ? ' Départ : ' + esc(plat) + '.' : '') + '</p>' +
+      '<small class="hint">Touche une voiture pour la situer. SNCF ne fournit pas les repères du quai (A, B, C…) : compte à partir de l\'avant du train, côté où il part.</small></div>';
+  }
+  const quaiSel = {};
 
   async function submitFind(form) {
     const f = Object.fromEntries(new FormData(form).entries());
@@ -384,11 +517,13 @@
 
   /* ---------- Événements ---------- */
   app.addEventListener('click', (e) => {
-    const t = e.target.closest('[data-train],[data-mat],[data-fiche],[data-probe],[data-delfiche],[data-cls],[data-back],[data-del],[data-theme-set],[data-forget],[data-wipe]');
+    const t = e.target.closest('[data-quai],[data-cmp-go],[data-cmp-open],[data-train],[data-mat],[data-fiche],[data-probe],[data-delfiche],[data-cls],[data-back],[data-del],[data-theme-set],[data-forget],[data-wipe]');
     if (!t) return;
     const d = t.dataset;
     if (d.train) { sessionStorage.setItem('pl_nav', '1'); lastOpen = d.train; shared(false, t); go('#/train/' + encodeURIComponent(d.train), 'open'); }
     else if (d.mat) { sessionStorage.setItem('pl_nav', '1'); go('#/rame/' + encodeURIComponent(d.mat), 'push'); }
+    else if (d.quai) { if (cur && cur.name === 'fiche') { quaiSel[cur.id] = d.quai; const x = fiches.find((f) => f.id === cur.id); const el = $('.quai'); if (x && el) el.outerHTML = quaiHtml(x); } }
+    else if (d.cmpOpen) { openCompared(d.cmpOpen); }
     else if (d.fiche) { busy.err = ''; sessionStorage.setItem('pl_nav', '1'); go('#/fiche/' + encodeURIComponent(d.fiche), 'push'); }
     else if (d.probe) { if (!busy.on) probe(d.probe); }
     else if (d.cls) {
@@ -419,7 +554,7 @@
       scans = []; save(K.scans, scans); render();
     }
   });
-  app.addEventListener('submit', (e) => { if (e.target.id === 'find') { e.preventDefault(); if (!busy.on) submitFind(e.target); } });
+  app.addEventListener('submit', (e) => { if (e.target.id === 'find') { e.preventDefault(); if (!busy.on) submitFind(e.target); } else if (e.target.id === 'cmp') { e.preventDefault(); if (!cbusy.on && !busy.on) submitCmp(e.target); } });
   document.querySelector('nav.tabs').addEventListener('click', (e) => {
     const a = e.target.closest('a'); if (!a) return;
     if (a.getAttribute('href') === location.hash || (a.getAttribute('href') === '#/' && !location.hash)) { e.preventDefault(); window.scrollTo({ top: 0, behavior: reduce.matches ? 'auto' : 'smooth' }); }

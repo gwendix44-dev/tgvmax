@@ -536,6 +536,8 @@
         if (f.layout) {
           let free = 0, seats = 0;
           for (const co of f.layout.coaches) for (const d of co.decks || []) for (const c of d.cells.split(';')) { const y = c.split(','); if (y[4] === 'SEAT' && y[6]) { if (/OUIGO/i.test(x.label) || co.cls === f.mapCls) { seats++; if (y[7] === '1') free++; } } }
+          // sièges de la classe : les voitures mixtes (1re + 2de) sont décomptées avec la bibliothèque de plans
+          try { if (window.PLR && PLR.equip && !/OUIGO/i.test(x.label)) { const id = PLR.identify && PLR.identify(f.layout); const e = PLR.equip(f.layout, id && id.m); if (e.cls[f.mapCls]) seats = e.cls[f.mapCls]; } } catch (e) { /* */ }
           row.plan = { cls: /OUIGO/i.test(x.label) ? 'u' : f.mapCls, free, seats };
         }
         row.fiche = Object.assign({}, f, { layout: f.layout });

@@ -248,7 +248,23 @@
       };
       const prefs = prefPool.slice();
       let shot = 0, fails = 0;
-      while (offer && !stop && Date.now() < until && heldSeats + pax <= Math.max(maxHeld, 90)) {
+      // Libération vérifiée du panier (utilisée entre deux tranches de recherche prolongée)
+      const releaseHeld = async () => {
+        const ids0 = t.pendingGet(); let left = ids0.slice();
+        for (let round = 0; round < 3; round++) {
+          if (left.length) await Promise.all(left.map((id) => t.api('DELETE', '/bff/api/v1/carts/travels/' + id, null).catch(() => null)));
+          let cart = null; try { cart = await t.api('GET', '/bff/api/v1/carts', null); } catch (e) { /* */ }
+          left = ((cart && cart.j && cart.j.items) || []).map((it) => it.id).filter((id) => ids0.includes(id));
+          if (!left.length) break;
+        }
+        t.pendingSet(left); heldSeats = 0; mine.clear();
+      };
+      // Recherche prolongée : après le premier résultat (≈ 17 s), tranches de ~15 s jusqu'à q.total,
+      // en libérant le panier entre deux tranches. q.onPartial reçoit le résultat intermédiaire.
+      const total = Math.max(budget, q.total || budget);
+      let endAt = until, partialSent = false;
+      for (;;) {
+      while (offer && !stop && Date.now() < endAt && heldSeats + pax <= Math.max(maxHeld, 90)) {
         let sel, tg = null;
         if (shot === 0) sel = { selectedPreferencesPlacementMode: { berthLevelChoices: [], placementChoices: [], facingForward: false } };
         else if (closeTo && !fromMap && (tg = nextTarget())) sel = { selectedCloseToPlacementMode: { coachNumber: tg.coach, seatNumber: tg.num } };
@@ -270,6 +286,11 @@
           } else if (++fails > 5) break;
         }
         if (fromMap && shot >= 6) break;
+      }
+      if (fromMap || result.complete || stop || !offer || Date.now() > T0 + total - 6000) break;
+      await releaseHeld();
+      if (!partialSent && q.onPartial) { partialSent = true; try { q.onPartial(JSON.parse(JSON.stringify(Object.assign({}, result, { partial: true, est: estimate(result, seatsByCoach, samples, fromMap, nMap) })))); } catch (e) { /* */ } }
+      endAt = Math.min(T0 + total - 3500, Date.now() + 15000);
       }
       if (result.complete) result.notes.push('Toutes les places libres de cette classe ont été trouvées.');
     }

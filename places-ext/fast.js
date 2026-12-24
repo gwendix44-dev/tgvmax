@@ -160,6 +160,7 @@
       return got;
     }
     const heldRanks = new Map();   // voiture → rangs déjà bloqués (pour l'estimation)
+    const spans = [];               // zones explorées par les groupes (rangs attribués)
     function rankOf(c, n) { const l = seatsByCoach.get(String(c)); if (!l) return -1; return l.indexOf(+normN(n)); }
     function heldNear(tg) { const l = heldRanks.get(tg.coach) || []; return l.some((r) => Math.abs(r - tg.rank) <= 3); }
     function noteHeld(seats) { for (const s of seats) { const r = rankOf(s.coach, s.num); if (r >= 0) { if (!heldRanks.has(s.coach)) heldRanks.set(s.coach, []); heldRanks.get(s.coach).push(r); } } }
@@ -248,6 +249,7 @@
       };
       const prefs = prefPool.slice();
       let shot = 0, fails = 0;
+      result._spans = spans;
       // Libération vérifiée du panier (utilisée entre deux tranches de recherche prolongée)
       const releaseHeld = async () => {
         const ids0 = t.pendingGet(); let left = ids0.slice();
@@ -276,6 +278,7 @@
           const items = await book(sIt.itId, offer, sel, pax);
           const got = harvest(items, mine, fromMap ? 'extra' : 'probe', tg);
           heldSeats += got.length; noteHeld(got);
+          if (tg && got.length >= 3) spans.push({ coach: tg.coach, ranks: got.filter((g) => String(g.coach) === tg.coach).map((g) => rankOf(g.coach, g.num)).filter((r) => r >= 0) });
           if (!got.length) fails++;
         } catch (e) {
           refused++; errs[e.message.slice(0, 40)] = (errs[e.message.slice(0, 40)] || 0) + 1;
@@ -289,7 +292,7 @@
       }
       if (fromMap || result.complete || stop || !offer || Date.now() > T0 + total - 6000) break;
       await releaseHeld();
-      if (!partialSent && q.onPartial) { partialSent = true; try { q.onPartial(JSON.parse(JSON.stringify(Object.assign({}, result, { partial: true, est: estimate(result, seatsByCoach, samples, fromMap, nMap) })))); } catch (e) { /* */ } }
+      if (!partialSent && q.onPartial) { partialSent = true; try { q.onPartial(JSON.parse(JSON.stringify(Object.assign({}, result, { partial: true, est: spans.length >= 3 ? estimateSpans(result, seatsByCoach, spans) : estimate(result, seatsByCoach, samples, fromMap, nMap) })))); } catch (e) { /* */ } }
       endAt = Math.min(T0 + total - 3500, Date.now() + 15000);
       }
       if (result.complete) result.notes.push('Toutes les places libres de cette classe ont été trouvées.');
@@ -355,7 +358,8 @@
       for (const kk of Object.keys(mem)) if (Date.now() - mem[kk].ts > 3600000) delete mem[kk];
       localStorage.setItem(MK, JSON.stringify(mem));
     } catch (e) { /* stockage indisponible */ }
-    result.est = estimate(result, seatsByCoach, samples, fromMap, nMap);
+    result.est = (!fromMap && spans.length >= 3) ? estimateSpans(result, seatsByCoach, spans) : estimate(result, seatsByCoach, samples, fromMap, nMap);
+    delete result._spans;
     if (q.debug) {
       const mapFree = [];
       if (result.layout) for (const co of result.layout.coaches) for (const d of co.decks) for (const c of d.cells.split(';')) { const x = c.split(','); if (x[4] === 'SEAT' && x[6] && x[7] === '1') mapFree.push(co.n + '|' + x[6]); }
@@ -371,6 +375,35 @@
   }
 
   // Estimation : dans chaque voiture, l'écart entre la place visée et la place libre donnée par SNCF mesure la densité de places libres.
+  // Un groupe « à côté d'un proche » reçoit les places libres les plus proches de la cible : entre la première
+  // et la dernière place attribuées, les places non attribuées (et pas déjà connues libres) sont occupées.
+  // La densité de places libres mesurée dans ces zones s'applique aux zones jamais explorées.
+  function estimateSpans(result, seatsByCoach, spans) {
+    const norm = (n) => String(n).replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+    const freeBy = {};
+    for (const f of result.free) { const l = seatsByCoach.get(String(f.coach)); if (!l) continue; const i = l.indexOf(+norm(f.num)); if (i >= 0) (freeBy[f.coach] = freeBy[f.coach] || new Set()).add(i); }
+    const occBy = {}; let spanFree = 0, spanLen = 0;
+    for (const sp of spans) {
+      if (sp.ranks.length < 3) continue;
+      const lo = Math.min(...sp.ranks), hi = Math.max(...sp.ranks), fr = freeBy[sp.coach] || new Set();
+      const occ = (occBy[sp.coach] = occBy[sp.coach] || new Set());
+      for (let i = lo; i <= hi; i++) { spanLen++; if (fr.has(i)) spanFree++; else occ.add(i); }
+    }
+    const d = spanLen ? spanFree / spanLen : 0.3;
+    let known = 0, unknown = 0; const byCoach = {};
+    for (const [c, l] of seatsByCoach) {
+      const F = freeBy[c] ? freeBy[c].size : 0, O = occBy[c] ? [...occBy[c]].filter((i) => !(freeBy[c] && freeBy[c].has(i))).length : 0, U = Math.max(0, l.length - F - O);
+      known += F; unknown += U; byCoach[c] = { est: Math.round(F + U * d), conf: F, seats: l.length };
+    }
+    const extra = result.free.filter((f) => !seatsByCoach.has(String(f.coach))).length;
+    known += extra;
+    const total = Math.round(known + unknown * d);
+    const sd = Math.sqrt(Math.max(d * (1 - d), 0.02) / Math.max(spanLen, 1));
+    const low = Math.max(known, Math.round(known + unknown * Math.max(0, d - 1.64 * sd) - 0.05 * total));
+    const high = Math.round(known + unknown * Math.min(1, d + 1.64 * sd) + 0.1 * total);
+    return { total, low: Math.min(low, total), high: Math.max(high, total), byCoach, exact: false, note: 'Estimation à partir des zones explorées (' + Math.round(100 * (1 - unknown / Math.max(1, [...seatsByCoach.values()].reduce((a, l) => a + l.length, 0)))) + ' % de la classe)' };
+  }
+
   function estimate(result, seatsByCoach, samples, fromMap, nMap) {
     const conf = {};
     for (const f of result.free) conf[f.coach] = (conf[f.coach] || 0) + 1;

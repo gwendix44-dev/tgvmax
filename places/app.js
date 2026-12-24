@@ -15,6 +15,8 @@
   let fiches = load(K.fiches, []);
   const busy = { on: false, msg: '', err: '', fiche: null };
   let compared = load(K.cmp, null);
+  const APP = !!window.__PL_APP;
+  const srch = Object.assign({ mode: 'route', from: null, to: null, fromTxt: '', toTxt: '', date: '', time: '', cls: '2', no: '' }, load('pl_srch', {}), { list: null, busy: false, msg: '', err: '', sug: null, t0: 0 });
   const cbusy = { on: false, msg: '', err: '' };
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const MATS = () => window.PL_MATERIALS || [];
@@ -79,7 +81,7 @@
   function ask(cmd, req, prog, part) {
     return new Promise((ok, ko) => {
       const rid = Math.random().toString(36).slice(2);
-      const to = setTimeout(() => { waits.delete(rid); ko(new Error('Pas de réponse de SNCF Connect. Ouvre sncf-connect.com dans Firefox Nightly, puis réessaie.')); }, cmd === 'fast' ? 90000 : cmd === 'compare' ? 120000 : 45000);
+      const to = setTimeout(() => { waits.delete(rid); ko(new Error(APP ? 'SNCF Connect ne répond pas. Vérifie ta connexion internet, puis réessaie.' : 'Pas de réponse de SNCF Connect. Ouvre sncf-connect.com dans Firefox Nightly, puis réessaie.')); }, cmd === 'fast' ? 90000 : cmd === 'compare' ? 120000 : 45000);
       waits.set(rid, { ok: (d) => { clearTimeout(to); ok(d); }, ko: (e) => { clearTimeout(to); ko(e); }, prog: prog || (() => {}), part });
       window.postMessage({ __plx: 'cmd', rid, cmd, req }, location.origin);
     });
@@ -152,24 +154,110 @@
   }
 
   // Accueil : tableau des départs sondés
+  function searchCard() {
+    const date = srch.date && srch.date >= today() ? srch.date : today();
+    const seg = (k, l) => '<button type="button" class="' + (srch.mode === k ? 'on' : '') + '" data-smode="' + k + '">' + l + '</button>';
+    const cseg = (k, l) => '<button type="button" class="' + (srch.cls === k ? 'on' : '') + '" data-scls="' + k + '">' + l + '</button>';
+    const sug = (f) => (srch.sug && srch.sug.f === f && srch.sug.list.length ? '<div class="sug">' + srch.sug.list.map((x, i) => '<button type="button" data-sug="' + f + '|' + i + '">' + esc(x.label) + '</button>').join('') + '</div>' : '');
+    return '<form class="find" id="srch" autocomplete="off"><div class="seg2">' + seg('route', 'Trajet') + seg('train', 'N° de train') + '</div>' +
+      (srch.mode === 'train' ? '<label class="fld"><span>N° de train</span><input name="no" inputmode="numeric" pattern="[0-9]*" value="' + esc(srch.no) + '" placeholder="8864"></label>' : '') +
+      (srch.mode === 'route' ? '<label class="fld"><span>Départ</span><input name="from" data-ac="from" value="' + esc(srch.from ? srch.from.label : srch.fromTxt) + '" placeholder="Nantes"></label>' + sug('from') +
+        '<label class="fld"><span>Arrivée</span><input name="to" data-ac="to" value="' + esc(srch.to ? srch.to.label : srch.toTxt) + '" placeholder="Paris"></label>' + sug('to') : '') +
+      '<div class="row2"><label class="fld"><span>Date</span><input name="date" type="date" value="' + esc(date) + '"></label>' +
+      (srch.mode === 'route' ? '<label class="fld"><span>À partir de</span><input name="time" type="time" value="' + esc(srch.time) + '"></label>' : '<div class="fld"><span>Classe</span><div class="seg2">' + cseg('2', '2de') + cseg('1', '1re') + '</div></div>') + '</div>' +
+      (srch.mode === 'route' ? '<div class="fld"><span>Classe</span><div class="seg2">' + cseg('2', '2de') + cseg('1', '1re') + '</div></div>' : '') +
+      (srch.busy ? '<p class="prog"><i></i>' + esc(srch.msg || 'Recherche…') + '</p>' : srch.err ? errHtml(srch.err) : '') +
+      '<button class="btn go block" type="submit"' + (srch.busy || busy.on ? ' disabled' : '') + '>' + (srch.mode === 'route' ? 'Voir les trains' : 'Trouver les places (20 s)') + '</button></form>';
+  }
+  function trainsHtml() {
+    if (!srch.list) return '';
+    if (!srch.list.length) return '<div class="sec"><p class="hint">Aucun train direct trouvé à cette date.</p></div>';
+    return '<div class="sec"><h2>' + esc(srch.list.from || '') + ' → ' + esc(srch.list.to || '') + '<span>' + (srch.cls === '1' ? '1re' : '2de') + ' · touche un train</span></h2><div class="rule"></div>' + srch.list.map((x, i) => {
+      const ok = srch.cls === '1' ? x.c1 : x.c2;
+      return '<button class="dep' + (ok ? '' : ' old') + '" data-strain="' + i + '"' + (ok ? '' : ' disabled') + '><span class="t">' + esc(x.dep) + '<small>' + esc(x.arr || '') + '</small></span><span class="w"><b>' + esc(x.label) + ' ' + esc(x.no) + '</b><span>' + (ok ? 'Trouver les places libres (20 s)' : 'Plus de place en ' + (srch.cls === '1' ? '1re' : '2de')) + '</span></span></button>';
+    }).join('') + '</div>';
+  }
   function home() {
-    let h = topBar({ mini: 'Mes trains' }) + '<h1 class="title">Mes trains</h1>';
-    if (!scans.length) {
-      h += '<div class="empty">' + EMPTY_ART + '<h3>Aucun train sondé</h3><p>Sur SNCF Connect, lance ta recherche, touche le bouton Places puis ton train. Les places libres arrivent ici et restent consultables hors ligne.</p>' +
-        '<a class="btn go block" href="https://www.sncf-connect.com/" target="_blank" rel="noopener">Ouvrir SNCF Connect ' + I.out + '</a></div>';
-    } else {
-      h += '<p class="lead">Places libres relevées sur SNCF Connect, de la plus récente à la plus ancienne.</p><div class="rule"></div>';
+    let h = topBar({ mini: 'Places libres' }) + '<h1 class="title">Trouver une place</h1>' + searchCard() + trainsHtml();
+    if (scans.length) {
+      h += '<div class="sec"><h2>Mes trains<span>' + scans.length + '</span></h2><div class="rule"></div>';
       h += scans.map((s) => {
         const t = s.train || {}, n = (s.free || []).length, old = Date.now() - s.ts > 30 * 60000;
         return '<button class="dep' + (old ? ' old' : '') + '" data-train="' + esc(s.id) + '">' +
           '<span class="t" data-vt="time">' + esc(t.depTime) + '<small>' + esc(t.date) + '</small></span>' +
           '<span class="w"><b data-vt="route">' + esc(t.arr) + '</b><span>' + esc(t.label) + ' ' + esc(t.number) + ' · depuis ' + esc(t.dep) + '</span><span><em>' + (old ? 'Sondé ' + esc(ago(s.ts)) + ', à refaire' : 'Sondé ' + esc(ago(s.ts))) + '</em></span></span>' +
           '<span class="f"><b>' + n + '</b><small>' + (n > 1 ? 'libres' : 'libre') + '</small></span></button>';
-      }).join('');
+      }).join('') + '</div>';
     }
-    h += '<p class="status' + (ext ? ' on' : '') + '"><i></i>' + (ext ? 'Extension connectée sur ce navigateur' : 'Extension non détectée sur ce navigateur · <a href="#/aide">Installer</a>') + '</p>';
+    h += '<p class="status' + (ext ? ' on' : '') + '"><i></i>' + (APP ? (ext ? 'Connecté à SNCF Connect' : 'Connexion à SNCF Connect…') : ext ? 'Extension connectée sur ce navigateur' : 'Extension non détectée sur ce navigateur · <a href="#/aide">Installer</a>') + '</p>';
     app.innerHTML = h;
     if (lastOpen && document.documentElement.dataset.nav === 'close') shared(false, app.querySelector('[data-train="' + CSS.escape(lastOpen) + '"]'));
+  }
+  // Erreur affichée ; dans l'appli Android, accès direct à SNCF Connect pour la vérification anti-robot
+  function errHtml(msg) {
+    const robot = /robot|vérification/i.test(msg), first = /première recherche|activer Places libres/i.test(msg);
+    return '<p class="warn">' + esc(robot && APP ? 'SNCF demande une vérification « êtes-vous un robot ».' : first && APP ? 'SNCF Connect n\'est pas encore prêt.' : msg) + '</p>' +
+      (APP && (robot || first) ? '<button type="button" class="btn block" data-sncf>' + (robot ? 'Faire la vérification sur SNCF Connect' : 'Ouvrir SNCF Connect') + '</button>' : '');
+  }
+  const saveSrch = () => save('pl_srch', { mode: srch.mode, from: srch.from, to: srch.to, fromTxt: srch.fromTxt, toTxt: srch.toTxt, date: srch.date, time: srch.time, cls: srch.cls, no: srch.no });
+  function readSrch(form) {
+    const f = Object.fromEntries(new FormData(form).entries());
+    if ('from' in f && (!srch.from || srch.from.label !== f.from)) { srch.from = null; srch.fromTxt = f.from; }
+    if ('to' in f && (!srch.to || srch.to.label !== f.to)) { srch.to = null; srch.toTxt = f.to; }
+    if ('date' in f) srch.date = f.date; if ('time' in f) srch.time = f.time; if ('no' in f) srch.no = String(f.no || '').replace(/\D/g, '');
+    saveSrch();
+  }
+  async function submitSrch(form) {
+    readSrch(form);
+    srch.err = ''; srch.sug = null;
+    const date = srch.date || today();
+    if (srch.mode === 'route') {
+      const from = srch.from || srch.fromTxt, to = srch.to || srch.toTxt;
+      if (!from || !to) { srch.err = 'Indique la gare de départ et la gare d\'arrivée.'; render(); return; }
+      srch.busy = true; srch.msg = 'Recherche des trains…'; render();
+      try {
+        const d = await ask('trains', { from, to, date, time: srch.time || '00:00' });
+        srch.list = d.list || []; srch.list.from = (srch.from && srch.from.label) || srch.fromTxt; srch.list.to = (srch.to && srch.to.label) || srch.toTxt;
+        srch.busy = false; render();
+        const el = $('[data-strain]'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } catch (e) { srch.busy = false; srch.err = e.message; render(); }
+    } else {
+      if (!srch.no) { srch.err = 'Indique le numéro du train.'; render(); return; }
+      srch.busy = true; srch.msg = 'Recherche du train ' + srch.no + '…'; render();
+      try {
+        const dd = await ask('detail', { no: srch.no, date });
+        if (!dd.detail) throw new Error('Train ' + srch.no + ' introuvable le ' + date + '.');
+        await runFast({ from: dd.detail.from, to: dd.detail.to, day: date, time: dd.detail.stops[0].time, no: srch.no, cls: srch.cls });
+      } catch (e) { srch.busy = false; srch.err = e.message; render(); }
+    }
+  }
+  // Recherche de 20 s, depuis l'accueil
+  async function runFast(req) {
+    srch.busy = true; srch.err = ''; srch.t0 = Date.now(); srch.msg = 'Simulations en cours…'; render();
+    const tick = setInterval(() => { const el = $('#srch .prog'); if (el) el.lastChild.textContent = srch.msg + ' · ' + Math.max(0, 20 - Math.round((Date.now() - srch.t0) / 1000)) + ' s'; }, 500);
+    try {
+      const d = await ask('fast', req, (p) => { srch.msg = p.msg || srch.msg; });
+      clearInterval(tick); srch.busy = false;
+      if (d.scan) { scans = [d.scan].concat(scans.filter((x) => x.id !== d.scan.id)).slice(0, 60); save(K.scans, scans); sessionStorage.setItem('pl_nav', '1'); go('#/train/' + encodeURIComponent(d.scan.id), 'open'); }
+      else render();
+    } catch (e) { clearInterval(tick); srch.busy = false; srch.err = e.message; render(); }
+  }
+  let acT = null;
+  function onAc(inp) {
+    const f = inp.dataset.ac; srch[f] = null; srch[f + 'Txt'] = inp.value;
+    clearTimeout(acT);
+    if (inp.value.trim().length < 2) { if (srch.sug) { srch.sug = null; redrawSug(); } return; }
+    acT = setTimeout(async () => {
+      try { const d = await ask('places', { q: inp.value.trim() }); srch.sug = { f, list: d.list || [] }; redrawSug(); } catch (e) { /* hors ligne */ }
+    }, 280);
+  }
+  function redrawSug() {
+    for (const f of ['from', 'to']) {
+      const inp = $('#srch [data-ac="' + f + '"]'); if (!inp) continue;
+      const lab = inp.closest('.fld'); let box = lab.nextElementSibling;
+      if (box && box.classList.contains('sug')) box.remove();
+      if (srch.sug && srch.sug.f === f && srch.sug.list.length) lab.insertAdjacentHTML('afterend', '<div class="sug">' + srch.sug.list.map((x, i) => '<button type="button" data-sug="' + f + '|' + i + '">' + esc(x.label) + '</button>').join('') + '</div>');
+    }
   }
 
   // Détail d'un train
@@ -210,9 +298,9 @@
       '<label class="fld"><span>Date</span><input name="date" type="date" required value="' + esc(date) + '"></label></div>' +
       '<details class="more"' + (f.from || f.to ? ' open' : '') + '><summary>Préciser les gares (facultatif)</summary><div class="row2"><label class="fld"><span>Gare de départ</span><input name="from" value="' + esc(f.from || '') + '" placeholder="Paris"></label>' +
       '<label class="fld"><span>Gare d\'arrivée</span><input name="to" value="' + esc(f.to || '') + '" placeholder="Grenoble"></label></div><small class="hint">Ton tronçon : le plan et les places libres seront ceux de ce trajet.</small></details>' +
-      (busy.on ? '<p class="prog"><i></i>' + esc(busy.msg || 'Recherche…') + '</p>' : busy.err ? '<p class="warn">' + esc(busy.err) + '</p>' : '') +
+      (busy.on ? '<p class="prog"><i></i>' + esc(busy.msg || 'Recherche…') + '</p>' : busy.err ? errHtml(busy.err) : '') +
       '<button class="btn go block" type="submit"' + (busy.on ? ' disabled' : '') + '>Voir la rame</button>' +
-      (ext ? '' : '<p class="status"><i></i>Extension non détectée · <a href="#/aide">Installer</a></p>') + '</form>';
+      (ext || APP ? '' : '<p class="status"><i></i>Extension non détectée · <a href="#/aide">Installer</a></p>') + '</form>';
   }
   function rames() {
     const ms = MATS();
@@ -235,7 +323,7 @@
       '<label class="fld"><span>Arrivée</span><input name="to" required value="' + esc(f.to || '') + '" placeholder="Paris"></label></div>' +
       '<div class="row2"><label class="fld"><span>Date</span><input name="date" type="date" required value="' + esc(date) + '"></label>' +
       '<label class="fld"><span>À partir de</span><input name="time" type="time" value="' + esc(f.time || '07:00') + '"></label></div>' +
-      (cbusy.on ? '<p class="prog"><i></i>' + esc(cbusy.msg || 'Recherche…') + '</p>' : cbusy.err ? '<p class="warn">' + esc(cbusy.err) + '</p>' : '') +
+      (cbusy.on ? '<p class="prog"><i></i>' + esc(cbusy.msg || 'Recherche…') + '</p>' : cbusy.err ? errHtml(cbusy.err) : '') +
       '<button class="btn go block" type="submit"' + (cbusy.on || busy.on ? ' disabled' : '') + '>Comparer (6 trains, ~20 s)</button></form>';
   }
   const svcShort = (l) => { const a = String(l).split(/:\s*/)[0]; if (/wifi/i.test(a)) return 'Wifi'; if (/prise/i.test(a)) return 'Prises'; if (/bar|restaura/i.test(a)) return 'Bar'; if (/v[ée]lo/i.test(a)) return 'Vélo'; if (/clim/i.test(a)) return null; return null; };
@@ -346,7 +434,7 @@
       (x.notes || []).map((n) => '<p class="note">' + esc(n) + '</p>').join('') + '</div>' +
       (tmpl ? '<p class="warn">SNCF ne fournit pas le plan de ce train : plan type du matériel annoncé.</p>' : !lay ? '<p class="warn">SNCF ne fournit pas le plan de ce train et le matériel n\'est pas reconnu.</p>' : '') + (inv ? inv.figs : '') +
       '<div class="sec"><div class="seg" role="radiogroup" aria-label="Classe">' + [['2', '2de classe'], ['1', '1re classe']].map(([v, l]) => '<button type="button" role="radio" aria-checked="' + (cls === v) + '" class="' + (cls === v ? 'on' : '') + '" data-cls="' + v + '">' + l + '</button>').join('') + '<i style="width:calc((100% - 6px) / 2);transform:translateX(' + (cls === '1' ? 100 : 0) + '%)"></i></div>' +
-      (busy.on && busy.fiche === x.id ? '<p class="prog"><i></i>' + esc(busy.msg || 'Simulations…') + '</p>' : busy.err && busy.fiche === x.id ? '<p class="warn">' + esc(busy.err) + '</p>' : '') +
+      (busy.on && busy.fiche === x.id ? '<p class="prog"><i></i>' + esc(busy.msg || 'Simulations…') + '</p>' : busy.err && busy.fiche === x.id ? errHtml(busy.err) : '') +
       (t.travelId ? '<button class="btn go block" data-probe="' + esc(x.id) + '"' + (busy.on ? ' disabled' : '') + '>Voir les places libres (20 s)</button><small class="hint">Simule des réservations sans paiement, puis les retire.</small>' : '<small class="hint">Train non vendu sur SNCF Connect pour ce trajet : pas de recherche de places libres.</small>') + '</div>' +
       '<div id="live">' + liveHtml(x) + '</div>' + quaiHtml(x) +
       (lay ? '<div id="rv"></div>' + inv.eqHtml : '') + extra + (lay ? inv.table : '') +
@@ -483,13 +571,27 @@
         : '<div class="set"><div><small>Indique le sens une fois sur un train : il est retenu ici pour les sondages suivants.</small></div></div>') + '</div>' +
       '<div class="sec"><h2>Données</h2><div class="rule"></div><div class="set"><div><b>' + plural(scans.length, 'sondage') + ' sur ce téléphone</b><small>Rien n\'est envoyé ailleurs</small></div>' +
       (scans.length ? '<button class="mini-btn danger" data-wipe>Tout effacer</button>' : '') + '</div></div>' +
+      (APP ? '<div class="sec"><h2>SNCF Connect</h2><div class="rule"></div><div class="set"><div><b>' + (ext ? 'Connecté' : 'Connexion…') + '</b><small>Appli Android' + (window.PLAndroid && PLAndroid.version ? ' · version ' + esc(PLAndroid.version()) : '') + '</small></div><button class="mini-btn" data-sncf>Ouvrir</button></div>' +
+        '<a class="lnk" href="#/aide"><span>Utilisation<small>Ce que fait l\'appli et ses limites</small></span>' + I.chev + '</a></div>' :
       '<div class="sec"><h2>Extension</h2><div class="rule"></div><div class="set"><div><b>' + (ext ? 'Connectée' : 'Non détectée') + '</b><small>Firefox Nightly sur Android' + (ver ? ' · version ' + esc(ver) : '') + '</small></div><a class="arrow" href="places-libres.xpi">' + I.dl + 'Télécharger</a></div>' +
-      '<a class="lnk" href="#/aide"><span>Installation et utilisation<small>Les étapes, ce que fait l\'extension et ses limites</small></span>' + I.chev + '</a></div>' +
+      '<a class="lnk" href="#/aide"><span>Installation et utilisation<small>Les étapes, ce que fait l\'extension et ses limites</small></span>' + I.chev + '</a></div>') +
       '<div class="sec prose"><h2>À propos</h2><div class="rule" style="margin-bottom:12px"></div><p>Places libres est un outil privé. Il lit les plans SNCF Connect et, en 2de INOUI et Intercités, simule quelques réservations sans paiement pour repérer des places libres, puis les retire.</p><p>Plans et 3D relevés sur SNCF Connect et sur des photos d\'intérieur publiques.</p></div>';
   }
 
   // Aide
   function aide() {
+    if (APP) {
+      app.innerHTML = topBar({ back: '#/reglages', mini: 'Utilisation' }) + '<h1 class="title">Utilisation</h1><p class="lead">L\'appli interroge SNCF Connect à ta place, sans compte et sans paiement.</p>' +
+        '<ol class="steps"><li><b>Cherche ton train</b><small>Un trajet et une date, ou directement le numéro du train.</small></li>' +
+        '<li><b>Touche le train</b><small>En 20 secondes, l\'appli relève les places libres et les montre sur le plan, en liste ou en 3D.</small></li>' +
+        '<li><b>Filtre</b><small>Fenêtre, couloir, sens de la marche, carré entièrement libre, 2 places côte à côte…</small></li>' +
+        '<li><b>Si SNCF demande une vérification « robot »</b><small>Touche « Faire la vérification », réponds-y, puis « Terminé ».</small></li></ol>' +
+        '<div class="sec prose"><h2>Ce que ça fait vraiment</h2><div class="rule" style="margin-bottom:12px"></div>' +
+        '<p><b>OUIGO et 1re INOUI :</b> plan officiel SNCF, toutes les places libres.</p>' +
+        '<p><b>2de INOUI et Intercités :</b> SNCF ne publie pas de plan. L\'appli simule des réservations (panier, sans paiement), relève les places attribuées puis les retire du panier. Elle en trouve une partie, pas forcément toutes.</p>' +
+        '<p>Une place libre l\'est au moment de la recherche et pour ton trajet. Appli non officielle, à usage personnel.</p></div>';
+      return;
+    }
     app.innerHTML = topBar({ back: '#/reglages', mini: 'Installation' }) + '<h1 class="title">Installation</h1><p class="lead">Une fois, sur ton téléphone Android. Compte une dizaine de minutes.</p>' +
       '<ol class="steps"><li><b>Installe Firefox Nightly</b><small>Depuis le Play Store, gratuit. C\'est la version de Firefox qui accepte les extensions personnelles.</small></li>' +
       '<li><b>Autorise l\'extension</b><small>Ouvre <code>about:config</code>, cherche <code>xpinstall.signatures.required</code> et passe-le à false.</small></li>' +
@@ -517,11 +619,16 @@
 
   /* ---------- Événements ---------- */
   app.addEventListener('click', (e) => {
-    const t = e.target.closest('[data-quai],[data-cmp-go],[data-cmp-open],[data-train],[data-mat],[data-fiche],[data-probe],[data-delfiche],[data-cls],[data-back],[data-del],[data-theme-set],[data-forget],[data-wipe]');
+    const t = e.target.closest('[data-smode],[data-scls],[data-sug],[data-strain],[data-sncf],[data-quai],[data-cmp-go],[data-cmp-open],[data-train],[data-mat],[data-fiche],[data-probe],[data-delfiche],[data-cls],[data-back],[data-del],[data-theme-set],[data-forget],[data-wipe]');
     if (!t) return;
     const d = t.dataset;
     if (d.train) { sessionStorage.setItem('pl_nav', '1'); lastOpen = d.train; shared(false, t); go('#/train/' + encodeURIComponent(d.train), 'open'); }
     else if (d.mat) { sessionStorage.setItem('pl_nav', '1'); go('#/rame/' + encodeURIComponent(d.mat), 'push'); }
+    else if (d.smode) { const f = $('#srch'); if (f) readSrch(f); srch.mode = d.smode; srch.err = ''; saveSrch(); render(); }
+    else if (d.scls) { const f = $('#srch'); if (f) readSrch(f); srch.cls = d.scls; saveSrch(); render(); }
+    else if (d.sug) { const [f, i] = d.sug.split('|'); const x = srch.sug && srch.sug.list[+i]; if (x) { srch[f] = x; srch[f + 'Txt'] = x.label; } srch.sug = null; const inp = $('#srch [data-ac="' + f + '"]'); if (inp) inp.value = x ? x.label : inp.value; redrawSug(); saveSrch(); }
+    else if (d.strain) { const x = srch.list && srch.list[+d.strain]; if (x && !srch.busy) runFast({ from: srch.from || srch.fromTxt, to: srch.to || srch.toTxt, day: srch.date || today(), time: x.dep, travelId: x.travelId, no: x.no, cls: srch.cls }); }
+    else if (d.sncf != null) { try { window.PLAndroid && PLAndroid.showSncf(); } catch (er) { /* */ } }
     else if (d.quai) { if (cur && cur.name === 'fiche') { quaiSel[cur.id] = d.quai; const x = fiches.find((f) => f.id === cur.id); const el = $('.quai'); if (x && el) el.outerHTML = quaiHtml(x); } }
     else if (d.cmpOpen) { openCompared(d.cmpOpen); }
     else if (d.fiche) { busy.err = ''; sessionStorage.setItem('pl_nav', '1'); go('#/fiche/' + encodeURIComponent(d.fiche), 'push'); }
@@ -554,7 +661,8 @@
       scans = []; save(K.scans, scans); render();
     }
   });
-  app.addEventListener('submit', (e) => { if (e.target.id === 'find') { e.preventDefault(); if (!busy.on) submitFind(e.target); } else if (e.target.id === 'cmp') { e.preventDefault(); if (!cbusy.on && !busy.on) submitCmp(e.target); } });
+  app.addEventListener('input', (e) => { if (e.target.dataset && e.target.dataset.ac) onAc(e.target); });
+  app.addEventListener('submit', (e) => { if (e.target.id === 'srch') { e.preventDefault(); if (!srch.busy && !busy.on) submitSrch(e.target); return; } if (e.target.id === 'find') { e.preventDefault(); if (!busy.on) submitFind(e.target); } else if (e.target.id === 'cmp') { e.preventDefault(); if (!cbusy.on && !busy.on) submitCmp(e.target); } });
   document.querySelector('nav.tabs').addEventListener('click', (e) => {
     const a = e.target.closest('a'); if (!a) return;
     if (a.getAttribute('href') === location.hash || (a.getAttribute('href') === '#/' && !location.hash)) { e.preventDefault(); window.scrollTo({ top: 0, behavior: reduce.matches ? 'auto' : 'smooth' }); }
@@ -564,6 +672,6 @@
 
   fetch('version.json').then((r) => r.json()).then((v) => { window.PL_VERSION = v.version; }).catch(() => {});
   const st = document.createElement('style'); st.textContent = PLR.CSS; document.head.appendChild(st);
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (!APP && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   render();
 })();

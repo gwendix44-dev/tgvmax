@@ -27,6 +27,9 @@
   XMLHttpRequest.prototype.setRequestHeader = function (k, v) { if (this.__pl) this.__pl.h[k] = v; return XH.apply(this, arguments); };
   XMLHttpRequest.prototype.send = function (b) {
     const r = this.__pl;
+    // Les appels de la page à l'API (accueil, suggestions de gares…) portent les mêmes en-têtes de session :
+    // on les reprend, ce qui évite d'avoir à faire une première recherche.
+    if (r && !this.__plOwn && /\/bff\/api\//.test(r.u) && Object.keys(r.h).some((k) => /x-bff-key/i.test(k))) PL.headers = Object.assign({}, r.h);
     if (r && !this.__plOwn && isSearch(r.m, r.u) && typeof b === 'string') {
       this.addEventListener('load', () => { if (this.status === 200) onSearch(Object.assign({}, r.h), b, this.responseText); });
     }
@@ -39,6 +42,11 @@
       const u = typeof input === 'string' ? input : (input && input.url) || '';
       const m = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
       const body = init && init.body;
+      if (/\/bff\/api\//.test(u) && !(init && init.__plOwn)) {
+        const h = {}; const src = (init && init.headers) || (input && input.headers);
+        if (src) { if (typeof src.forEach === 'function') src.forEach((v, k) => { h[k] = v; }); else Object.assign(h, src); }
+        if (Object.keys(h).some((k) => /x-bff-key/i.test(k))) PL.headers = h;
+      }
       if (isSearch(m, u) && typeof body === 'string') {
         const h = {}; const src = (init && init.headers) || (input && input.headers);
         if (src) { if (typeof src.forEach === 'function') src.forEach((v, k) => { h[k] = v; }); else Object.assign(h, src); }

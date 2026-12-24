@@ -15,13 +15,19 @@
   /* ---------- Session : en-têtes et modèle de recherche gardés d'une visite à l'autre ---------- */
   const load = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
   function remember() {
-    if (P.headers && P.search && P.search.body) {
-      try { localStorage.setItem(HKEY, JSON.stringify(P.headers)); localStorage.setItem(TKEY, JSON.stringify(P.search.body)); } catch (e) { /* */ }
-    }
+    try {
+      if (P.headers) localStorage.setItem(HKEY, JSON.stringify(P.headers));
+      if (P.search && P.search.body) localStorage.setItem(TKEY, JSON.stringify(P.search.body));
+    } catch (e) { /* */ }
   }
   setInterval(remember, 3000);
   if (!P.headers) P.headers = load(HKEY);
-  const template = () => (P.search && P.search.body) || load(TKEY);
+  // Modèle de recherche par défaut (structure de la recherche SNCF Connect, 1 adulte sans carte) :
+  // évite d'exiger une première recherche manuelle. Remplacé par la vraie recherche de l'utilisateur si elle existe.
+  const DEFAULT_TPL = { schedule: { outward: { date: '', arrivalAt: false } }, mainJourney: { origin: { id: '', label: '', geolocation: false, isEditable: true, codes: [] }, destination: { id: '', label: '', geolocation: false, isEditable: true, codes: [] } },
+    passengers: [{ id: '0', discountCards: [], typology: 'ADULT', displayName: '30 - 59 ans', withoutSeatAssignment: false, hasDisability: false, hasWheelchair: false }],
+    pets: [], itineraryId: '', forceDisplayResults: true, trainExpected: true, wishBike: false, strictMode: false, directJourney: false, transporterLabels: [], metadataY: {}, userNavigation: ['IS_NOT_BUSINESS'] };
+  const template = () => (P.search && P.search.body) || load(TKEY) || DEFAULT_TPL;
   P.ready = () => !!(P.headers && template());
 
   /* ---------- Gares et trains ---------- */

@@ -25,6 +25,7 @@
 
   /* ---------- Interface ---------- */
   function ensureUI() {
+    if (window.__PL_APP) return;   // appli Android : SNCF Connect tourne caché, l'interface est celle de l'appli
     if (host || !document.body) return;
     host = document.createElement('div');
     host.id = 'places-libres-ext';
@@ -254,7 +255,7 @@
       };
       const sc = await PL.fast(Object.assign({ budget: BUDGET, total: TOTAL, maxHeld: 80, onPartial }, req), (m, pct) => {
         st.log = m; st.pct = pct; const mm = /(\d+) places? trouvée/.exec(m) || /:\s*(\d+)/.exec(m); if (mm) st.found = +mm[1];
-        if (st.refining) { const b = shadow.querySelector('.refine b'); if (b) b.textContent = st.found; }
+        if (st.refining && shadow) { const b = shadow.querySelector('.refine b'); if (b) b.textContent = st.found; }
         if (relay) relay({ type: 'progress', msg: m, pct, found: st.found });
       });
       st.refining = false;

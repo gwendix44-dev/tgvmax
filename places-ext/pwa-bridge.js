@@ -20,6 +20,6 @@
     }
     window.postMessage({ __plx: 'ev', rid: m.rid, data: m.data }, location.origin);
   });
-  document.documentElement.setAttribute('data-pl-ext', '0.9.0');
+  document.documentElement.setAttribute('data-pl-ext', '0.9.1');
   send();
 })();

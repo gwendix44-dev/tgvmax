@@ -12,6 +12,17 @@
   let host, shadow, fab, panel, body;
   const st = { view: 'home', mode: 'route', from: null, to: null, date: today(), time: '', no: '', cls: '2', trains: [], req: null, log: '', pct: 0, found: 0, last: null, err: '' };
 
+  /* ---------- Bouclier : la page SNCF ne doit pas intercepter le panneau ----------
+     Quand une fenêtre SNCF Connect est ouverte (ex. « Choisissez un tarif »), elle « piège » le focus :
+     elle reprend le focus dès qu'un champ extérieur le reçoit et annule le toucher, donc le clavier ne
+     s'ouvre pas dans nos champs. Les écouteurs posés sur window en phase de capture passent avant ceux de
+     la page (posés sur document) : on y arrête les évènements qui viennent du panneau. Le panneau n'écoute
+     que « click » et « input », qui ne sont pas bloqués ; l'action par défaut (focus, saisie) n'est pas annulée. */
+  const shield = (e) => { if (host && typeof e.composedPath === 'function' && e.composedPath().includes(host)) e.stopImmediatePropagation(); };
+  for (const ev of ['focusin', 'focusout', 'focus', 'blur', 'pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'touchmove', 'wheel', 'keydown', 'keyup', 'keypress']) {
+    window.addEventListener(ev, shield, { capture: true, passive: true });
+  }
+
   /* ---------- Interface ---------- */
   function ensureUI() {
     if (host || !document.body) return;

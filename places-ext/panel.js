@@ -7,7 +7,8 @@
   PL.panel = true;
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
-  const BUDGET = 20000;
+  const BUDGET = 20000;    // premier résultat (~18 s)
+  const TOTAL = 45000;     // la recherche continue ensuite jusqu'à 45 s, en libérant le panier entre deux tranches
   let host, shadow, fab, panel, body;
   const st = { view: 'home', mode: 'route', from: null, to: null, date: today(), time: '', no: '', cls: '2', trains: [], req: null, log: '', pct: 0, found: 0, last: null, err: '' };
 
@@ -68,6 +69,9 @@
       .prog{height:3px;border-radius:2px;background:var(--pl-bg2);overflow:hidden;margin:8px 0 14px}
       .prog i{display:block;width:40%;height:100%;background:var(--pl-go);border-radius:2px;animation:pl-prog 1.1s linear infinite}
       @keyframes pl-prog{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+      .refine{display:flex;align-items:center;gap:10px;font-size:13.5px;color:var(--pl-ink2);margin:12px 0 0}
+      .refine i{width:12px;height:12px;flex:none;border-radius:50%;border:2px solid var(--pl-line);border-top-color:var(--pl-go);animation:plsp .7s linear infinite}
+      @keyframes plsp{to{transform:rotate(360deg)}}
       .warn{font-size:13.5px;color:var(--pl-ink2);border-left:3px solid #e0a100;padding:1px 0 1px 10px;margin:12px 0 0}
       .ttl{font:800 34px/1 "PL Barlow Condensed","PL Barlow",sans-serif;margin:4px 0 4px}.sub{color:var(--pl-ink2);font-size:14px;margin-bottom:10px}
       .sub b.ok{font-weight:600;color:var(--pl-go-ink)}
@@ -139,7 +143,7 @@
       return;
     }
     if (st.view === 'run') {
-      const left = Math.max(0, Math.ceil((BUDGET - (Date.now() - st.t0)) / 1000));
+      const left = Math.max(0, Math.ceil((BUDGET - 1500 - (Date.now() - st.t0)) / 1000));
       const C = 2 * Math.PI * 34, off = C * (1 - Math.min(1, st.pct));
       body.innerHTML = '<h2 class="h">Recherche des places libres</h2><p class="sub">' + esc(st.req.label || '') + '</p>' +
         '<div class="ring"><svg width="84" height="84" viewBox="0 0 84 84"><circle cx="42" cy="42" r="34" fill="none" stroke="var(--pl-line)" stroke-width="6"/><circle cx="42" cy="42" r="34" fill="none" stroke="var(--pl-go)" stroke-width="6" stroke-linecap="round" stroke-dasharray="' + C.toFixed(1) + '" stroke-dashoffset="' + off.toFixed(1) + '" transform="rotate(-90 42 42)"/><text x="42" y="49" text-anchor="middle" font-family="PL Barlow Condensed, sans-serif" font-weight="700" font-size="22" fill="currentColor">' + left + ' s</text></svg>' +
@@ -150,6 +154,7 @@
     if (st.view === 'result') {
       const sc = st.last;
       body.innerHTML = '<div class="ttl">' + esc(sc.train.depTime) + ' → ' + esc(sc.train.arrTime) + '</div><div class="sub">' + esc(sc.train.dep) + ' → ' + esc(sc.train.arr) + ' · ' + esc(sc.train.label) + ' ' + esc(sc.train.number) + ' · ' + (sc.cls === '1' ? '1re' : '2de') + '</div>' +
+        (st.refining ? '<div class="refine"><i></i>Recherche approfondie en cours : <b>' + (sc.free || []).length + '</b> places trouvées. Le plan se complète d\'ici 30 s.</div>' : '') +
         sc.notes.map((n) => '<div class="warn">' + esc(n) + '</div>').join('') + '<div class="rv"></div>' +
         '<button class="sec" data-act="again">Relancer (20 s)</button><a class="sec" href="' + PWA_URL + '" target="_blank" rel="noopener">Ouvrir l\'appli (historique)</a>';
       window.PLR.render(body.querySelector('.rv'), sc, { onChange: PL.save });
@@ -231,10 +236,17 @@
     draw();
     clearInterval(tick); tick = setInterval(() => { if (st.view === 'run') draw(); }, 500);
     try {
-      const sc = await PL.fast(Object.assign({ budget: BUDGET, maxHeld: 80 }, req), (m, pct) => {
-        st.log = m; st.pct = pct; const mm = /:\s*(\d+)/.exec(m); if (mm) st.found = +mm[1];
+      const clean = (x) => JSON.parse(JSON.stringify(x, (k, v) => (k[0] === '_' ? undefined : v)));
+      const onPartial = (sc) => {
+        st.last = sc; st.refining = true; st.view = 'result'; PL.save(sc); clearInterval(tick); draw();
+        if (relay) relay({ type: 'partial', scan: clean(sc) });
+      };
+      const sc = await PL.fast(Object.assign({ budget: BUDGET, total: TOTAL, maxHeld: 80, onPartial }, req), (m, pct) => {
+        st.log = m; st.pct = pct; const mm = /(\d+) places? trouvée/.exec(m) || /:\s*(\d+)/.exec(m); if (mm) st.found = +mm[1];
+        if (st.refining) { const b = shadow.querySelector('.refine b'); if (b) b.textContent = st.found; }
         if (relay) relay({ type: 'progress', msg: m, pct, found: st.found });
       });
+      st.refining = false;
       st.last = sc; st.view = 'result'; PL.save(sc);
       if (relay) relay({ type: 'done', scan: JSON.parse(JSON.stringify(sc, (k, v) => (k[0] === '_' ? undefined : v))) });
     } catch (err) {

@@ -70,14 +70,15 @@
     const w = waits.get(e.data.rid); if (!w) return;
     const d = e.data.data || {};
     if (d.type === 'progress') { w.prog(d); return; }
+    if (d.type === 'partial') { if (w.part) w.part(d); return; }
     waits.delete(e.data.rid);
     if (d.type === 'error') w.ko(new Error(d.msg || 'Erreur')); else w.ok(d);
   });
-  function ask(cmd, req, prog) {
+  function ask(cmd, req, prog, part) {
     return new Promise((ok, ko) => {
       const rid = Math.random().toString(36).slice(2);
-      const to = setTimeout(() => { waits.delete(rid); ko(new Error('Pas de réponse de SNCF Connect. Ouvre sncf-connect.com dans Firefox Nightly, puis réessaie.')); }, cmd === 'fast' ? 60000 : 45000);
-      waits.set(rid, { ok: (d) => { clearTimeout(to); ok(d); }, ko: (e) => { clearTimeout(to); ko(e); }, prog: prog || (() => {}) });
+      const to = setTimeout(() => { waits.delete(rid); ko(new Error('Pas de réponse de SNCF Connect. Ouvre sncf-connect.com dans Firefox Nightly, puis réessaie.')); }, cmd === 'fast' ? 90000 : 45000);
+      waits.set(rid, { ok: (d) => { clearTimeout(to); ok(d); }, ko: (e) => { clearTimeout(to); ko(e); }, prog: prog || (() => {}), part });
       window.postMessage({ __plx: 'cmd', rid, cmd, req }, location.origin);
     });
   }
@@ -182,6 +183,7 @@
       '<div class="tt" data-vt="time">' + esc(t.depTime) + '<i>→</i>' + esc(t.arrTime) + '</div>' +
       '<div class="rt" data-vt="route">' + esc(t.dep) + ' → ' + esc(t.arr) + '</div>' +
       '<div class="m"><b>' + plural(n, 'place') + ' ' + (n > 1 ? 'libres' : 'libre') + '</b><span>' + cls + '</span><span>' + (s.mode === 'map' ? 'Plan complet' : 'Sondage') + ' ' + esc(ago(s.ts)) + '</span></div>' +
+      (s.refining && Date.now() - s.ts < 60000 ? '<p class="prog refine"><i></i><span>Recherche approfondie en cours : <b>' + n + '</b> places trouvées, le plan se complète d\'ici 30 s.</span></p>' : '') +
       (old ? '<p class="warn"><b>Sondage de plus de 30 minutes.</b> Refais-le sur SNCF Connect juste avant de t\'asseoir : des places ont pu être vendues.</p>' : '') +
       (s.notes || []).map((x) => '<p class="note">' + esc(x) + '</p>').join('') + '</div>' +
       '<div id="rv"></div>' +
@@ -321,9 +323,17 @@
     const cls = load(K.form, {}).cls || '2';
     busy.on = true; busy.err = ''; busy.fiche = id; busy.msg = 'Simulations en cours…'; render();
     try {
-      const d = await ask('fast', { from: x.q.from, to: x.q.to, day: x.q.date, time: x.train.dep, travelId: x.train.travelId, no: x.q.no, cls }, (p) => { busy.msg = p.msg; const el = $('.prog'); if (el) el.lastChild.textContent = p.msg; });
+      let shown = false;
+      const keep = (sc) => { scans = [sc].concat(scans.filter((s) => s.id !== sc.id)).slice(0, 60); save(K.scans, scans); };
+      const d = await ask('fast', { from: x.q.from, to: x.q.to, day: x.q.date, time: x.train.dep, travelId: x.train.travelId, no: x.q.no, cls },
+        (p) => { busy.msg = p.msg; const el = $('.prog'); if (el) el.lastChild.textContent = p.msg; const rf = $('.refine b'); if (rf && p.found) rf.textContent = p.found; },
+        (p) => { if (!p.scan) return; p.scan.refining = true; keep(p.scan); busy.on = false; if (!shown) { shown = true; sessionStorage.setItem('pl_nav', '1'); go('#/train/' + encodeURIComponent(p.scan.id), 'open'); } });
       busy.on = false;
-      if (d.scan) { scans = [d.scan].concat(scans.filter((s) => s.id !== d.scan.id)).slice(0, 60); save(K.scans, scans); sessionStorage.setItem('pl_nav', '1'); go('#/train/' + encodeURIComponent(d.scan.id), 'open'); }
+      if (d.scan) {
+        keep(d.scan);
+        if (shown && cur && cur.name === 'train' && cur.id === d.scan.id) render();
+        else { sessionStorage.setItem('pl_nav', '1'); go('#/train/' + encodeURIComponent(d.scan.id), 'open'); }
+      }
     } catch (e) { busy.on = false; busy.err = e.message; render(); }
   }
 

@@ -74,7 +74,7 @@
   /* ---------- Sondage rapide ---------- */
   async function fast(q, progress) {
     const T0 = Date.now(), budget = q.budget || 20000, maxHeld = q.maxHeld || 80;
-    const until = T0 + budget - (q.seq === false || q.legacy ? 5000 : 3500);   // temps gardé pour vider le panier
+    const until = T0 + budget - (q.seq === false || q.legacy ? 5000 : 4500);   // temps gardé pour vider le panier
     const say = (m, pct) => { try { progress && progress(m, pct == null ? Math.min(0.97, (Date.now() - T0) / budget) : pct); } catch (e) { /* */ } };
     const from = await placeOf(q.from), to = await placeOf(q.to);
     say('Recherche du train…');
@@ -406,8 +406,9 @@
     known += extra;
     const total = Math.round(known + unknown * d);
     const sd = Math.sqrt(Math.max(d * (1 - d), 0.02) / Math.max(spanLen, 1));
-    const low = Math.max(known, Math.round(known + unknown * Math.max(0, d - 1.64 * sd) - 0.05 * total));
-    const high = Math.round(known + unknown * Math.min(1, d + 1.64 * sd) + 0.1 * total);
+    // Fourchette volontairement large : sur des plans 1re de contrôle, le vrai total était entre 0,6 et 1,3 fois l'estimation.
+    const low = Math.max(known, Math.round(Math.min(known + unknown * Math.max(0, d - 1.64 * sd), total * 0.55)));
+    const high = Math.round(Math.max(known + unknown * Math.min(1, d + 1.64 * sd), total * 1.35));
     return { total, low: Math.min(low, total), high: Math.max(high, total), byCoach, exact: false, note: 'Estimation à partir des zones explorées (' + Math.round(100 * (1 - unknown / Math.max(1, [...seatsByCoach.values()].reduce((a, l) => a + l.length, 0)))) + ' % de la classe)' };
   }
 

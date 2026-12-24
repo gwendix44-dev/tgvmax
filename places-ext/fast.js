@@ -469,13 +469,23 @@
     if (r.st !== 200 || !r.j || !r.j.lineDetailStops) return null;
     const j = r.j, c = j.composition || null;
     const clean = (l) => String(l || '').replace(/\s+-\s+Hall.*$/i, '').trim();
-    const stops = j.lineDetailStops.map((x) => ({ name: x.locationLabel, time: x.timeLabel, platform: x.platformLabel || '' }));
+    const txt = (h) => String(h || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+    const stops = j.lineDetailStops.map((x) => ({
+      name: x.locationLabel, time: x.timeLabel, newTime: x.timeDisruptionLabel || '', platform: x.platformLabel || '', stop: x.durationLabel || '',
+      info: (x.informationDisruptionLabel && x.informationDisruptionLabel.message) || '', here: x.vehiclePosition ? txt(x.vehiclePosition.semanticLabel) : '', state: x.vehiclePosition ? x.vehiclePosition.state || '' : '',
+    }));
+    // Composition dans l'ordre de marche : la tête du train est le premier élément (flèche « vers la gauche » chez SNCF)
+    const rames = [];
+    if (c) { let off = 0; for (const v of c.vehiclesComposition || []) { rames.push({ start: off, len: v.lengthInCm || 0, cars: v.cars.map((y) => ({ n: y.number || '', type: y.genericCarType || '', at: off + (y.numberLabelPositionInCm || 0) })) }); off += v.lengthInCm || 0; } }
     return {
-      title: j.screenTitle || '', stops, from: clean(stops[0].name), to: clean(stops[stops.length - 1].name),
+      ts: Date.now(), title: j.screenTitle || '', stops, from: clean(stops[0].name), to: clean(stops[stops.length - 1].name),
       composition: c ? String(c.vehiclesCompositionLabel || '').split('\n').filter(Boolean) : [],
       services: c && c.onBoardServices ? (c.onBoardServices.servicesWithAvailability || []).map((x) => String(x.accessibilityLabel || '').replace(/''/g, "'")) : [],
-      cars: c ? (c.vehiclesComposition || []).map((v) => v.cars.filter((y) => y.number).map((y) => y.number)) : [],
-      direction: c && c.vehiclesInformationHeader ? (c.vehiclesInformationHeader.iconId && c.vehiclesInformationHeader.iconId.iconName) || '' : '',
+      cars: rames.map((rm) => rm.cars.filter((y) => y.n).map((y) => y.n)),
+      rames, length: c ? c.vehiclesTotalLengthAsCm || 0 : 0,
+      headLeft: !c || !c.vehiclesInformationHeader || !c.vehiclesInformationHeader.iconId || /left/.test(c.vehiclesInformationHeader.iconId.iconName || 'left'),
+      departure: c && c.departurePositionInformation ? c.departurePositionInformation.description || '' : '',
+      messages: ((j.disruptions && j.disruptions.messages) || []).map((m) => ({ title: m.title || '', text: txt(m.message), level: /PROBLEM/.test(m.disruptionType || '') ? 'warn' : 'info' })),
     };
   }
   P.byNumber = byNumber;
@@ -504,10 +514,37 @@
     const mo = offers.find((o) => t.hasMap(o));
     if (mo) {
       say('Lecture du plan…');
+      out.mapCls = mo === t.offerFor(p, '1') ? '1' : '2';
       try { const L = await t.getLayout(s.itId, mo); out.layout = L.layout; out.forward = L.dirHint || null; } catch (e) { out.notes.push(e.message); }
     } else out.notes.push(offers.length ? 'SNCF ne fournit pas de plan pour ce train : plan type du matériel.' : 'Plus aucune place en vente : SNCF ne fournit pas le plan. Plan type du matériel.');
     return out;
   }
 
-  P.fast = fast; P.trains = trains; P.places = places; P.searchAt = search; P.info = info;
+  // Comparer les trains directs d'un trajet (lecture seule) : matériel, sièges, services, places libres si plan
+  async function compare(q, progress) {
+    const say = (m) => { try { progress && progress(m); } catch (e) { /* */ } };
+    say('Recherche des trains…');
+    const r = await trains({ from: q.from, to: q.to, date: q.date, time: q.time || '00:00' });
+    const list = r.list.slice(0, q.limit || 6), out = [];
+    for (let i = 0; i < list.length; i++) {
+      const x = list[i];
+      say('Train ' + (i + 1) + '/' + list.length + ' · ' + x.label + ' ' + x.no + '…');
+      const row = { no: x.no, label: x.label, dep: x.dep, arr: x.arr, c1: !!x.c1, c2: !!x.c2, travelId: x.travelId, from: x.from, to: x.to };
+      try {
+        const f = await info({ no: x.no, date: q.date, from: r.from.label, to: r.to.label, time: x.dep });
+        row.detail = f.detail ? { composition: f.detail.composition, services: f.detail.services } : null;
+        if (f.layout) {
+          let free = 0, seats = 0;
+          for (const co of f.layout.coaches) for (const d of co.decks || []) for (const c of d.cells.split(';')) { const y = c.split(','); if (y[4] === 'SEAT' && y[6]) { if (/OUIGO/i.test(x.label) || co.cls === f.mapCls) { seats++; if (y[7] === '1') free++; } } }
+          row.plan = { cls: /OUIGO/i.test(x.label) ? 'u' : f.mapCls, free, seats };
+        }
+        row.fiche = Object.assign({}, f, { layout: f.layout });
+      } catch (e) { row.err = e.message; if (/robot/i.test(e.message)) { out.push(row); break; } }
+      out.push(row);
+    }
+    return { q: { from: r.from.label, to: r.to.label, date: q.date }, rows: out, ts: Date.now() };
+  }
+
+  P.fast = fast; P.trains = trains; P.places = places; P.searchAt = search; P.info = info; P.compare = compare;
+  P.detail = byNumber;
 })();

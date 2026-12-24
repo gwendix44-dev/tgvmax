@@ -12,7 +12,7 @@ api.runtime.onMessage.addListener((m, sender) => {
   if (m.__plbg === 'ev') {
     const to = routes.get(m.rid);
     if (to != null) api.tabs.sendMessage(to, { __plpwa: 'ev', rid: m.rid, data: m.data }).catch(() => {});
-    if (m.data && m.data.type !== 'progress') routes.delete(m.rid);
+    if (m.data && (m.data.type === 'done' || m.data.type === 'error')) routes.delete(m.rid);
     return;
   }
   if (m.__plbg === 'cmd' && tab != null) { handle(m, tab); }

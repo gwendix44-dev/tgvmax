@@ -249,7 +249,7 @@
       };
       const prefs = prefPool.slice();
       let shot = 0, fails = 0;
-      result._spans = spans;
+      const roundHeld = new Set();
       // Libération vérifiée du panier (utilisée entre deux tranches de recherche prolongée)
       const releaseHeld = async () => {
         const ids0 = t.pendingGet(); let left = ids0.slice();
@@ -259,7 +259,7 @@
           left = ((cart && cart.j && cart.j.items) || []).map((it) => it.id).filter((id) => ids0.includes(id));
           if (!left.length) break;
         }
-        t.pendingSet(left); heldSeats = 0; mine.clear();
+        t.pendingSet(left); heldSeats = 0; mine.clear(); roundHeld.clear();
       };
       // Recherche prolongée : après le premier résultat (≈ 17 s), tranches de ~15 s jusqu'à q.total,
       // en libérant le panier entre deux tranches. q.onPartial reçoit le résultat intermédiaire.
@@ -278,7 +278,11 @@
           const items = await book(sIt.itId, offer, sel, pax);
           const got = harvest(items, mine, fromMap ? 'extra' : 'probe', tg);
           heldSeats += got.length; noteHeld(got);
-          if (tg && got.length >= 3) spans.push({ coach: tg.coach, ranks: got.filter((g) => String(g.coach) === tg.coach).map((g) => rankOf(g.coach, g.num)).filter((r) => r >= 0) });
+          if (tg && got.length >= 3) {
+            const rk = got.filter((g) => String(g.coach) === tg.coach).map((g) => rankOf(g.coach, g.num)).filter((r) => r >= 0);
+            spans.push({ coach: tg.coach, ranks: rk, held: [...roundHeld].filter((k) => k.split('|')[0] === tg.coach).map((k) => rankOf(tg.coach, k.split('|')[1])).filter((r) => r >= 0) });
+          }
+          for (const g of got) roundHeld.add(String(g.coach) + '|' + normN(g.num));
           if (!got.length) fails++;
         } catch (e) {
           refused++; errs[e.message.slice(0, 40)] = (errs[e.message.slice(0, 40)] || 0) + 1;
@@ -359,7 +363,6 @@
       localStorage.setItem(MK, JSON.stringify(mem));
     } catch (e) { /* stockage indisponible */ }
     result.est = (!fromMap && spans.length >= 3) ? estimateSpans(result, seatsByCoach, spans) : estimate(result, seatsByCoach, samples, fromMap, nMap);
-    delete result._spans;
     if (q.debug) {
       const mapFree = [];
       if (result.layout) for (const co of result.layout.coaches) for (const d of co.decks) for (const c of d.cells.split(';')) { const x = c.split(','); if (x[4] === 'SEAT' && x[6] && x[7] === '1') mapFree.push(co.n + '|' + x[6]); }
@@ -381,11 +384,12 @@
   function estimateSpans(result, seatsByCoach, spans) {
     const norm = (n) => String(n).replace(/\D/g, '').replace(/^0+(?=\d)/, '');
     const freeBy = {};
-    for (const f of result.free) { const l = seatsByCoach.get(String(f.coach)); if (!l) continue; const i = l.indexOf(+norm(f.num)); if (i >= 0) (freeBy[f.coach] = freeBy[f.coach] || new Set()).add(i); }
+    for (const f of result.free) { if (f.src === 'prev') continue; const l = seatsByCoach.get(String(f.coach)); if (!l) continue; const i = l.indexOf(+norm(f.num)); if (i >= 0) (freeBy[f.coach] = freeBy[f.coach] || new Set()).add(i); }
     const occBy = {}; let spanFree = 0, spanLen = 0;
     for (const sp of spans) {
       if (sp.ranks.length < 3) continue;
-      const lo = Math.min(...sp.ranks), hi = Math.max(...sp.ranks), fr = freeBy[sp.coach] || new Set();
+      // libres dans la zone : places attribuées à ce groupe + places que nous bloquions déjà à ce moment
+      const lo = Math.min(...sp.ranks), hi = Math.max(...sp.ranks), fr = new Set(sp.ranks.concat(sp.held || []));
       const occ = (occBy[sp.coach] = occBy[sp.coach] || new Set());
       for (let i = lo; i <= hi; i++) { spanLen++; if (fr.has(i)) spanFree++; else occ.add(i); }
     }
@@ -395,7 +399,7 @@
       const F = freeBy[c] ? freeBy[c].size : 0, O = occBy[c] ? [...occBy[c]].filter((i) => !(freeBy[c] && freeBy[c].has(i))).length : 0, U = Math.max(0, l.length - F - O);
       known += F; unknown += U; byCoach[c] = { est: Math.round(F + U * d), conf: F, seats: l.length };
     }
-    const extra = result.free.filter((f) => !seatsByCoach.has(String(f.coach))).length;
+    const extra = result.free.filter((f) => f.src !== 'prev' && !seatsByCoach.has(String(f.coach))).length;
     known += extra;
     const total = Math.round(known + unknown * d);
     const sd = Math.sqrt(Math.max(d * (1 - d), 0.02) / Math.max(spanLen, 1));

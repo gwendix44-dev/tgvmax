@@ -8,7 +8,7 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
   const BUDGET = 20000;    // premier résultat (~18 s)
-  const TOTAL = 45000;     // la recherche continue ensuite jusqu'à 45 s, en libérant le panier entre deux tranches
+  const TOTAL = 20000;     // 20 s au total (la recherche prolongée reste possible en augmentant cette valeur)
   let host, shadow, fab, panel, body;
   const st = { view: 'home', mode: 'route', from: null, to: null, date: today(), time: '', no: '', cls: '2', trains: [], req: null, log: '', pct: 0, found: 0, last: null, err: '' };
 

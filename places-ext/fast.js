@@ -74,7 +74,7 @@
   /* ---------- Sondage rapide ---------- */
   async function fast(q, progress) {
     const T0 = Date.now(), budget = q.budget || 20000, maxHeld = q.maxHeld || 80;
-    const until = T0 + budget - 5000;                       // garde ~5 s pour vider le panier
+    const until = T0 + budget - (q.seq === false || q.legacy ? 5000 : 3500);   // temps gardé pour vider le panier
     const say = (m, pct) => { try { progress && progress(m, pct == null ? Math.min(0.97, (Date.now() - T0) / budget) : pct); } catch (e) { /* */ } };
     const from = await placeOf(q.from), to = await placeOf(q.to);
     say('Recherche du train…');
@@ -156,7 +156,7 @@
           got.push(seat); add(seat, src);
         }
       }
-      if (target && got[0]) samples.push({ target, got: got[0], heldNear: heldNear(target) });
+      if (target && got[0]) samples.push({ target, got: got.find((g) => String(g.coach) === String(target.coach) && normN(g.num) === normN(target.num)) || got[0], heldNear: heldNear(target) });
       return got;
     }
     const heldRanks = new Map();   // voiture → rangs déjà bloqués (pour l'estimation)
@@ -218,7 +218,62 @@
 
     say(fromMap ? 'Plan lu : ' + nMap + ' places. Recherche des places hors plan…' : 'Simulations en cours…');
     const jobs = [];
-    if (q.release) {
+    if (q.seq !== false && !q.legacy) {
+      // Une seule simulation à la fois : envoyées en parallèle, SNCF réécrit le panier et certaines simulations
+      // en disparaissent sans libérer leurs places (bloquées ensuite de longues minutes). En série, chaque
+      // simulation reste au panier jusqu'à la fin (les suivantes trouvent donc d'autres places), puis tout est retiré.
+      // Groupes de 9 voyageurs « à côté d'un proche » : 9 places libres par simulation, réparties dans les voitures.
+      let pax = fromMap ? 4 : 9, sIt = null, offer = null;
+      const refresh = async () => { try { sIt = await search(from, to, iso(train.day, train.depTime), pax); } catch (e) { offer = null; return; } const pw = t.proposals(sIt.resp).find((x) => x.travelId === travelId); offer = pw && t.offerFor(pw, cls); };
+      await refresh();
+      while (!offer && pax > 1) { pax = pax > 4 ? 4 : pax > 2 ? 2 : 1; await refresh(); }
+      const mine = new Set();
+      const tried = new Set();
+      const ranksKnown = (c) => { const l = seatsByCoach.get(c) || []; const out = []; for (const k of freeKeys) { const [kc, kn] = k.split('|'); if (kc === c) { const i = l.indexOf(+kn); if (i >= 0) out.push(i); } } return out; };
+      let lastC = -1;
+      const coachesL = [...seatsByCoach.keys()];
+      const nextTarget = () => {
+        for (let k = 0; k < coachesL.length; k++) {
+          lastC = (lastC + 1) % coachesL.length;
+          const c = coachesL[lastC], l = seatsByCoach.get(c), kn = ranksKnown(c);
+          let best = -1, bd = -1;
+          for (let i = 0; i < l.length; i++) {
+            const kk = c + '|' + l[i]; if (tried.has(kk) || freeKeys.has(kk)) continue;
+            const d = kn.length ? Math.min(...kn.map((j) => Math.abs(j - i))) : 100 + Math.min(i + 1, l.length - i);
+            if (d > bd) { bd = d; best = i; }
+          }
+          if (best >= 0 && bd >= 3) { tried.add(c + '|' + l[best]); return { coach: c, num: String(l[best]), rank: best, k0: knownIn[c] || 0 }; }
+        }
+        return null;
+      };
+      const prefs = prefPool.slice();
+      let shot = 0, fails = 0;
+      while (offer && !stop && Date.now() < until && heldSeats + pax <= Math.max(maxHeld, 90)) {
+        let sel, tg = null;
+        if (shot === 0) sel = { selectedPreferencesPlacementMode: { berthLevelChoices: [], placementChoices: [], facingForward: false } };
+        else if (closeTo && !fromMap && (tg = nextTarget())) sel = { selectedCloseToPlacementMode: { coachNumber: tg.coach, seatNumber: tg.num } };
+        else if (prefs.length) sel = { selectedPreferencesPlacementMode: { berthLevelChoices: [], placementChoices: [prefs[shot % prefs.length]], facingForward: false } };
+        else sel = { selectedPreferencesPlacementMode: { berthLevelChoices: [], placementChoices: [], facingForward: false } };
+        shot++;
+        say((fromMap ? 'Places hors plan' : 'Simulation ' + shot) + ' · ' + freeKeys.size + ' places trouvées');
+        try {
+          const items = await book(sIt.itId, offer, sel, pax);
+          const got = harvest(items, mine, fromMap ? 'extra' : 'probe', tg);
+          heldSeats += got.length; noteHeld(got);
+          if (!got.length) fails++;
+        } catch (e) {
+          refused++; errs[e.message.slice(0, 40)] = (errs[e.message.slice(0, 40)] || 0) + 1;
+          if (/derni|vendu|complet|plus de place/i.test(e.message)) {
+            if (pax === 1) { result.complete = !fromMap; break; }
+            pax = pax > 4 ? 4 : pax > 2 ? 2 : 1; await refresh();
+            if (!offer) { result.complete = !fromMap; break; }
+          } else if (++fails > 5) break;
+        }
+        if (fromMap && shot >= 6) break;
+      }
+      if (result.complete) result.notes.push('Toutes les places libres de cette classe ont été trouvées.');
+    }
+    else if (q.release) {
       // Mode léger : chaque simulation est retirée aussitôt (8 places bloquées au plus, quelques secondes).
       // SNCF attribue les places de façon déterministe : on rejoue d'abord les demandes les plus courantes
       // (1, 2 et 4 voyageurs, sans préférence puis par côté et par salle), puis on vise chaque zone « à côté d'un proche ».
@@ -240,9 +295,9 @@
         jobs.length = 0;
       }
     }
-    if (q.release) { /* fait */ }
+    if (q.release || (q.seq !== false && !q.legacy)) { /* fait */ }
     else if (!fromMap) jobs.push(worker('none', 1, pickNone));
-    if (!q.release) {
+    if (!q.release && !(q.seq !== false && !q.legacy)) {
       if (closeTo && targets.length && !fromMap) { jobs.push(worker('close', 1, pickTarget), worker('close', 1, pickTarget), worker('close', 1, pickTarget)); }
       jobs.push(worker('pref', 4, pickPref(4)));
       if (!fromMap) jobs.push(worker('pref', 1, pickPref(1)), worker('square', 4, pickSquare));
@@ -254,14 +309,13 @@
     say('Retrait des simulations du panier…', 0.9);
     const ids = t.pendingGet();
     let left = ids.slice();
-    for (let round = 0; round < 2 && left.length; round++) {
-      const next = [];
-      for (let i = 0; i < left.length; i += 12) {
-        const part = left.slice(i, i + 12);
-        const rs = await Promise.all(part.map((id) => t.api('DELETE', '/bff/api/v1/carts/travels/' + id, null).then((r) => r.st === 200 || r.st === 404).catch(() => false)));
-        part.forEach((id, j) => { if (!rs[j]) next.push(id); });
-      }
-      left = next;
+    for (let round = 0; round < 3; round++) {
+      if (left.length) await Promise.all(left.map((id) => t.api('DELETE', '/bff/api/v1/carts/travels/' + id, null).catch(() => null)));
+      // contrôle : ce qui reste réellement au panier (une suppression peut être annulée par une autre)
+      let cart = null; try { cart = await t.api('GET', '/bff/api/v1/carts', null); } catch (e) { /* */ }
+      const inCart = ((cart && cart.j && cart.j.items) || []).map((it) => it.id).filter((id) => ids.includes(id));
+      left = inCart;
+      if (!left.length) break;
     }
     t.pendingSet(left);
     if (left.length) result.notes.push('⚠ ' + left.length + ' simulation(s) encore au panier : retire-les dans « Panier » sur SNCF Connect.');

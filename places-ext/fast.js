@@ -280,7 +280,7 @@
           heldSeats += got.length; noteHeld(got);
           if (tg && got.length >= 3) {
             const rk = got.filter((g) => String(g.coach) === tg.coach).map((g) => rankOf(g.coach, g.num)).filter((r) => r >= 0);
-            spans.push({ coach: tg.coach, ranks: rk, held: [...roundHeld].filter((k) => k.split('|')[0] === tg.coach).map((k) => rankOf(tg.coach, k.split('|')[1])).filter((r) => r >= 0) });
+            spans.push({ coach: tg.coach, ranks: rk, target: tg.rank, held: [...roundHeld].filter((k) => k.split('|')[0] === tg.coach).map((k) => rankOf(tg.coach, k.split('|')[1])).filter((r) => r >= 0) });
           }
           for (const g of got) roundHeld.add(String(g.coach) + '|' + normN(g.num));
           if (!got.length) fails++;
@@ -389,7 +389,10 @@
     for (const sp of spans) {
       if (sp.ranks.length < 3) continue;
       // libres dans la zone : places attribuées à ce groupe + places que nous bloquions déjà à ce moment
-      const lo = Math.min(...sp.ranks), hi = Math.max(...sp.ranks), fr = new Set(sp.ranks.concat(sp.held || []));
+      // la zone va de la cible aux places attribuées : tout ce qui est entre la cible et la place la plus
+      // éloignée et n'a pas été attribué est occupé (SNCF donne les places libres les plus proches de la cible)
+      const ext = sp.target >= 0 ? sp.ranks.concat([sp.target]) : sp.ranks;
+      const lo = Math.min(...ext), hi = Math.max(...ext), fr = new Set(sp.ranks.concat(sp.held || []));
       const occ = (occBy[sp.coach] = occBy[sp.coach] || new Set());
       for (let i = lo; i <= hi; i++) { spanLen++; if (fr.has(i)) spanFree++; else occ.add(i); }
     }

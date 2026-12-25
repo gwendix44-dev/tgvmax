@@ -120,8 +120,10 @@ a{color:inherit}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
 .fld{display:block}
 .fld span{display:block;font:600 13px var(--text);color:var(--pl-ink3);margin:0 0 5px}
-.fld input{box-sizing:border-box;width:100%;font:500 16px var(--text);color:var(--pl-ink);background:var(--pl-bg);border:1px solid var(--pl-line);border-radius:10px;padding:11px 12px;min-height:46px;transition:border-color 160ms ease}
-.fld input:focus{outline:none;border-color:var(--pl-go)}
+.fld input,.fld select{box-sizing:border-box;width:100%;font:500 16px var(--text);color:var(--pl-ink);background:var(--pl-bg);border:1px solid var(--pl-line);border-radius:10px;padding:11px 12px;min-height:46px;transition:border-color 160ms ease}
+.fld input:focus,.fld select:focus{outline:none;border-color:var(--pl-go)}
+.fld select{-webkit-appearance:none;appearance:none;padding-right:30px;text-overflow:ellipsis;background-image:linear-gradient(45deg,transparent 50%,var(--pl-ink3) 50%),linear-gradient(135deg,var(--pl-ink3) 50%,transparent 50%);background-position:calc(100% - 17px) 50%,calc(100% - 12px) 50%;background-size:5px 5px;background-repeat:no-repeat}
+details.sec.more>summary{cursor:pointer;font:600 15px var(--text);color:var(--pl-ink2);padding:6px 0 10px}
 .hint{display:block;font-size:13px;color:var(--pl-ink3);margin:2px 0 12px}
 .find .btn{margin-top:4px}
 .btn[disabled]{opacity:.55;pointer-events:none}
@@ -222,12 +224,12 @@ code{font:500 13.5px ui-monospace,Menlo,monospace;background:var(--pl-bg2);borde
 
 /* ---------- Barre d'onglets ---------- */
 nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--pl-scrim);-webkit-backdrop-filter:blur(16px) saturate(1.5);backdrop-filter:blur(16px) saturate(1.5);border-top:1px solid var(--pl-line);padding:0 0 env(safe-area-inset-bottom);view-transition-name:tabbar}
-nav.tabs .in{position:relative;max-width:620px;margin:0 auto;display:grid;grid-template-columns:repeat(3,1fr)}
+nav.tabs .in{position:relative;max-width:620px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr)}
 nav.tabs a{display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 0 8px;text-decoration:none;font-size:12px;font-weight:600;color:var(--pl-ink3);transition:color 200ms ease}
 nav.tabs a svg{transition:transform 160ms var(--ease)}
 nav.tabs a:active svg{transform:scale(.88)}
 nav.tabs a.on{color:var(--pl-ink)}
-nav.tabs .bar{position:absolute;top:-1px;left:0;width:calc(100% / 3);height:2px;display:flex;justify-content:center;transition:transform 260ms var(--ease)}
+nav.tabs .bar{position:absolute;top:-1px;left:0;width:calc(100% / 4);height:2px;display:flex;justify-content:center;transition:transform 260ms var(--ease)}
 nav.tabs .bar:after{content:"";width:28px;height:2px;border-radius:2px;background:var(--pl-go)}
 
 /* ---------- Transitions de page (View Transitions) ---------- */
@@ -260,6 +262,7 @@ html[data-nav=close]::view-transition-new(root){animation:pl-fade-in 200ms ease 
   <div class="in">
     <span class="bar" aria-hidden="true"></span>
     <a href="#/" data-tab="trains"><svg width="26" height="24" viewBox="0 0 26 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 17.5h17.2c2.3 0 3.8-1.6 3.8-3.4 0-1.2-.7-2.1-1.9-2.6L13.4 7.8C11.8 7.1 10.4 6.8 8.6 6.8H2.5"/><path d="M13.2 7.8l-1.7 3.7h10.3"/><path d="M2.5 21h21"/></svg>Trains</a>
+    <a href="#/voyages" data-tab="voyages"><svg width="26" height="24" viewBox="0 0 26 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="20" height="16" rx="2.5"/><path d="M3 9.5h20M8.5 2.5v4M17.5 2.5v4"/><path d="M8 14.5l3 2.5 6-5"/></svg>Voyages</a>
     <a href="#/rames" data-tab="rames"><svg width="26" height="24" viewBox="0 0 26 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="22" height="12" rx="2.5"/><path d="M5.5 9h3M11.5 9h3M17.5 9h3"/><path d="M2 13h22"/><circle cx="7" cy="20" r="1.4"/><circle cx="19" cy="20" r="1.4"/></svg>Rames</a>
     <a href="#/reglages" data-tab="reglages"><svg width="26" height="24" viewBox="0 0 26 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 7h11M19 7h3M4 17h3M11 17h11"/><circle cx="17" cy="7" r="2.3"/><circle cx="9" cy="17" r="2.3"/></svg>Réglages</a>
   </div>
